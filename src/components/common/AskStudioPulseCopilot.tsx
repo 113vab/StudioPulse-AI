@@ -28,20 +28,44 @@ export const AskStudioPulseCopilot: React.FC<AskStudioPulseCopilotProps> = ({ pr
     'What should engineering investigate first?'
   ];
 
-  const handleSend = (cmdText: string) => {
+  const handleSend = async (cmdText: string) => {
     if (!cmdText.trim()) return;
 
     const userMsg = { sender: 'user' as const, text: cmdText };
+    setMessages((prev) => [...prev, userMsg]);
+    setInputCommand('');
+
+    try {
+      const response = await fetch('/api/copilot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question: cmdText })
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        const copilotMsg = {
+          sender: 'copilot' as const,
+          text: data.aiInterpretation || 'No interpretation returned.',
+          evidence: `${data.dataUsed || 'ITU-T P.1203 Dataset'} | ${data.calculatedResult || ''}`,
+          action: `[DATA SOURCE: ${data.isLiveDatabase ? 'ClickHouse Cloud' : 'In-Memory Baseline'} | AI ENGINE: ${data.isLiveAi ? 'Google Gemini AI' : 'Rule Engine'}]`
+        };
+        setMessages((prev) => [...prev, copilotMsg]);
+        return;
+      }
+    } catch {
+      // Backend route not available, use client-side calculation fallback
+    }
+
     const res = resolveCopilotCommand(cmdText, profiles);
-    const copilotMsg = {
+    const fallbackMsg = {
       sender: 'copilot' as const,
       text: res.dataAnalysis,
       evidence: `${res.metricComparison.target} | Observed: ${res.metricComparison.observed} vs Baseline: ${res.metricComparison.baseline}`,
-      action: `Recommendation: ${res.recommendation}`
+      action: `Recommendation: ${res.recommendation} [DATA SOURCE: ITU-T P.1203 Baseline | AI: Deterministic]`
     };
 
-    setMessages((prev) => [...prev, userMsg, copilotMsg]);
-    setInputCommand('');
+    setMessages((prev) => [...prev, fallbackMsg]);
   };
 
   return (

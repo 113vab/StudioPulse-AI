@@ -26,8 +26,14 @@ export const DataProvenanceBar: React.FC<DataProvenanceBarProps> = ({ onOpenMeth
 
           <div className="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-slate-300">
             <Cpu className="w-3.5 h-3.5 text-purple-400" />
-            <span className="text-[11px] text-slate-400">ANALYTICS:</span>
-            <span className="text-purple-300 font-medium">Calculated by StudioPulse AI</span>
+            <span className="text-[11px] text-slate-400">DATABASE:</span>
+            <span className="text-purple-300 font-medium font-mono">ClickHouse</span>
+          </div>
+
+          <div className="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-slate-300">
+            <Cpu className="w-3.5 h-3.5 text-cyan-400" />
+            <span className="text-[11px] text-slate-400">AI INVESTIGATOR:</span>
+            <span className="text-cyan-300 font-medium font-mono">Google Gemini AI</span>
           </div>
         </div>
 

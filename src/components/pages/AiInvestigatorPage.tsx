@@ -23,6 +23,7 @@ export const AiInvestigatorPage: React.FC<AiInvestigatorPageProps> = ({
   const [currentStage, setCurrentStage] = useState<number>(0); // 0 = idle, 1..6
   const [isRunning, setIsRunning] = useState<boolean>(false);
   const [activityLogs, setActivityLogs] = useState<string[]>([]);
+  const [liveResult, setLiveResult] = useState<any>(null);
 
   const targetProfile = profiles.find((p) => p.pvsId === 'PVS_05_HD_HEAVY_STALL_MOB') || profiles[0];
 
@@ -69,12 +70,29 @@ export const AiInvestigatorPage: React.FC<AiInvestigatorPageProps> = ({
     setCurrentStage(1);
     setIsRunning(true);
     setActivityLogs([stages[0].log]);
+
+    // Fire live backend API call
+    fetch('/api/investigate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pvsId: targetProfile.pvsId })
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data && data.geminiResult) {
+          setLiveResult(data);
+        }
+      })
+      .catch((err) => {
+        console.warn('Backend API /api/investigate not available, using client-side analysis fallback', err);
+      });
   };
 
   const handleReset = () => {
     setCurrentStage(0);
     setIsRunning(false);
     setActivityLogs([]);
+    setLiveResult(null);
   };
 
   useEffect(() => {
@@ -226,13 +244,33 @@ export const AiInvestigatorPage: React.FC<AiInvestigatorPageProps> = ({
 
           {currentStage === 6 && (
             <div className="p-5 rounded-2xl glass-panel border border-teal-500/40 bg-teal-950/20 space-y-4 animate-in fade-in">
-              <div className="flex items-center gap-2 text-teal-400 font-bold text-sm font-heading">
-                <CheckCircle2 className="w-5 h-5" />
-                <span>AUTONOMOUS INVESTIGATION COMPLETE</span>
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <div className="flex items-center gap-2 text-teal-400 font-bold text-sm font-heading">
+                  <CheckCircle2 className="w-5 h-5" />
+                  <span>AUTONOMOUS INVESTIGATION COMPLETE</span>
+                </div>
+                <div className="flex items-center gap-2 text-[10px] font-mono">
+                  <span className="px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-300">
+                    DATA SOURCE: {liveResult?.isLiveDatabase ? 'ClickHouse Cloud' : 'In-Memory Baseline'}
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-indigo-950 border border-indigo-800 text-indigo-300">
+                    AI ENGINE: {liveResult?.isLiveAi ? 'Google Gemini AI' : 'Rule Engine'}
+                  </span>
+                </div>
               </div>
-              <p className="text-xs text-slate-300">
-                Recommended investigation direction — not a confirmed root cause. Available ITU-T P.1203 open dataset evidence supports evaluating mobile client adaptive bitrate switching rules.
+
+              <p className="text-xs text-slate-300 leading-relaxed">
+                {liveResult?.geminiResult?.investigationSummary ||
+                  'Recommended investigation direction — not a confirmed root cause. Available ITU-T P.1203 open dataset evidence supports evaluating mobile client adaptive bitrate switching rules.'}
               </p>
+
+              {liveResult?.geminiResult?.recommendedNextStep && (
+                <div className="p-3 rounded-xl bg-slate-950/80 border border-indigo-500/30 text-xs">
+                  <span className="text-[10px] text-emerald-400 font-bold uppercase block">RECOMMENDED NEXT STEP (GEMINI)</span>
+                  <p className="text-slate-200 font-medium">{liveResult.geminiResult.recommendedNextStep}</p>
+                </div>
+              )}
+
               <div className="flex items-center gap-3">
                 <button
                   onClick={onNavigateToEvidenceGraph}

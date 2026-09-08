@@ -6,38 +6,84 @@
 
 ---
 
+## Target Full-Stack Architecture
+
+```
+ITU-T P.1203 Open Dataset
+        ↓
+ClickHouse Cloud Database
+        ↓
+Real Analytical Queries (SQL)
+        ↓
+Serverless Backend API (/api/*)
+        ↓
+Gemini AI Investigation Layer (Google Cloud AI)
+        ↓
+Evidence-Backed Response
+        ↓
+StudioPulse React Dashboard
+```
+
+---
+
 ## Overview
 
 **StudioPulse AI** is an intelligent Streaming Quality of Experience (QoE) investigation platform designed to analyze standardized HAS streaming session data and identify factors affecting viewer engagement and streaming quality. 
 
-Rather than functioning as a passive metrics dashboard, StudioPulse AI transforms streaming performance signals into a structured, evidence-backed investigation workflow.
+Rather than functioning as a passive metrics dashboard, StudioPulse AI transforms streaming performance signals into a structured, evidence-backed investigation workflow powered by **ClickHouse Cloud** for real-time analytical SQL queries and **Google Gemini AI** for evidence-based natural language investigation synthesis.
 
 ---
 
 ## Core Workflow
 
 ```
-DATA (ITU-T P.1203) ➔ SIGNAL DETECTION ➔ INVESTIGATION ➔ EVIDENCE ➔ RECOMMENDED ACTION
+DATA (ClickHouse) ➔ SIGNAL DETECTION ➔ CALCULATED STATS ➔ GEMINI INVESTIGATION ➔ EVIDENCE-BACKED RESPONSE
 ```
 
-1. **DATA:** Standardized HAS QoE test profiles from the ITU-T P.1203 Open Dataset.
-2. **SIGNAL DETECTION:** Automated statistical comparative analysis comparing profiles against baselines ($\mu = 3.71$ MOS).
-3. **INVESTIGATION:** 6-stage analytical pipeline exploring playback conditions and contextual sensitivity (Mobile vs PC).
-4. **EVIDENCE:** Topological evidence graph linking observed deviations to standardized models.
+1. **DATA (ClickHouse):** Standardized HAS QoE test profiles stored in ClickHouse Cloud (`p1203_profiles` table).
+2. **SIGNAL DETECTION & CALCULATED STATS:** Server-side SQL aggregations calculating dataset baselines ($\mu = 3.71$ MOS), minimum/maximum MOS, stall durations, and context comparisons (Mobile vs PC).
+3. **GEMINI INVESTIGATION LAYER:** Google Gemini AI (`gemini-1.5-flash`) executing server-side to synthesize structured evidence payloads into cautious, evidence-backed investigation directions.
+4. **EVIDENCE-BACKED RESPONSE:** Copilot and Autonomous Investigator delivering structured interpretations distinguishing `OBSERVED DATA`, `CALCULATED ANALYSIS`, and `ANALYTICAL INTERPRETATION`.
 5. **RECOMMENDED ACTION:** Prioritized engineering remediation roadmap with transparent evidence strength scores.
 
 ---
 
 ## Key Features
 
+- **Real ClickHouse Cloud Database Integration:** Serverless backend queries executing real SQL aggregations (`avg(subjective_mos)`, stall duration breakdown, mobile vs PC context comparison).
+- **Google Gemini AI Investigation Layer:** Live AI synthesis via `@google/generative-ai` SDK (`gemini-1.5-flash`) consuming structured evidence payloads and outputting cautious technical investigation directions.
 - **Streaming QoE Analytics & Intelligence Layer:** Real-time Quality Health Score calculation ($78.4 / 100$) derived from subjective ratings, stall penalties, and bitrate efficiency.
 - **Statistical Baseline Comparison:** Z-score anomaly evaluation comparing profile metrics against calculated dataset means ($\mu = 3.71$, $\sigma = 0.98$).
-- **Rule-Based Signal Detection:** Automated detection of severe re-buffering stalls and quality degradation signals without claiming unsupported root causes.
-- **Intelligent Insights & Evidence Explorer:** Interactive evidence graph connecting signals to network, device, and bitrate parameters.
-- **Interactive Analytics Dashboard:** Scatter plots, bubble charts, and correlation models for QoE vs stall duration and bitrate.
+- **StudioPulse Copilot (`/api/copilot`):** Interactive AI copilot executing server-side ClickHouse queries and Gemini natural language synthesis.
 - **Profile Investigation Drawer:** Deep-dive modal revealing exact source data, baseline comparison, variance, evidence, and next steps for every test profile.
-- **Interactive Demo Walkthrough Mode:** Step-by-step 5-stage walkthrough designed for hackathon demonstration.
 - **Data Provenance & Integrity Panel:** Dynamic audit logging tracking profile counts, null rates, and provenance tiers.
+
+---
+
+## Environment Setup & Configuration
+
+Create a `.env` file in the root directory (based on `.env.example`):
+
+```env
+# ClickHouse Cloud Configuration
+CLICKHOUSE_HOST=https://your-clickhouse-host.clickhouse.cloud:8443
+CLICKHOUSE_USERNAME=default
+CLICKHOUSE_PASSWORD=your_secure_password
+CLICKHOUSE_DATABASE=default
+
+# Google Gemini / Google Cloud AI Configuration
+GEMINI_API_KEY=your_gemini_api_key
+```
+
+> **Security Note:** Environment variables are strictly kept server-side in Vercel Serverless Functions (`/api/*`). Secrets (`CLICKHOUSE_PASSWORD`, `GEMINI_API_KEY`) are never exposed to the client browser.
+
+---
+
+## Graceful Fallback Behavior
+
+If environment variables are unconfigured or missing:
+- **ClickHouse:** Falls back to verified dataset baselines with explicit UI indicator: `"Live analytics database is not configured (CLICKHOUSE_HOST missing). Running on verified dataset baseline."`
+- **Google Gemini AI:** Falls back to deterministic rule engine with explicit UI indicator: `"Live AI integration is not configured (GEMINI_API_KEY missing). Running on verified deterministic rule engine."`
 
 ---
 
@@ -67,28 +113,19 @@ StudioPulse AI maintains strict technical honesty:
 
 ---
 
-## Technology Stack
+## Technology Stack & Backend Serverless API
 
 - **Frontend Framework:** React 18 with TypeScript
 - **Build Tool:** Vite 8
+- **Database:** ClickHouse Cloud (via `@clickhouse/client`)
+- **AI Engine:** Google Gemini AI (via `@google/generative-ai`, `gemini-1.5-flash`)
+- **Serverless API:** Vercel Serverless Functions (`@vercel/node`) in `/api/*`:
+  - `/api/analytics`: Fetches overall ClickHouse statistics and context comparison.
+  - `/api/profiles`: Queries individual or filtered profiles from ClickHouse.
+  - `/api/investigate`: Runs 4-step evidence pipeline and Gemini AI investigation.
+  - `/api/copilot`: Natural language copilot querying ClickHouse & Gemini.
 - **Styling & Theme:** Vanilla CSS & Tailwind CSS (Dark SaaS palette `#080c14` / `#0d1322`)
-- **Data Visualization:** Recharts (Scatter plots, bubble charts, bar charts)
-- **Icons:** Lucide React
-
----
-
-## Application Structure & Views
-
-- **Command Center:** Executive briefing, KPI overview, *Why StudioPulse?* workflow card, *How It Works* interactive pipeline, primary outlier signal highlights, and Playback Profile Explorer table.
-- **Signals & Incidents:** Detected quality degradation signals sorted by severity and evidence strength.
-- **AI Investigator:** 6-stage autonomous analytical investigation pipeline with *What We Know / What We Don't Know* boundaries.
-- **Evidence Graph:** Topological node graph linking signals, metrics, and actions.
-- **Analytics:** Advanced scatter/bubble plot for QoE vs Stall Duration, correlation analysis cards ($r$, $R^2$, $p$-values), and context/resolution breakdowns.
-- **Performance Monitoring:** Rule-based signal detection pipeline and Z-score threshold evaluation.
-- **Intelligent Insights:** Categorized findings derived from standardized models.
-- **Action Center:** Evidence-linked remediation priorities with transparent evidence strength ratings (`VERY STRONG`, `STRONG`, `MODERATE`).
-- **Data & Methodology:** Full paper citations, data provenance definitions, and interactive Data Integrity Panel with audit log drawer.
-- **Demo Walkthrough:** 5-step guided interactive walkthrough for project presentation.
+- **Data Visualization:** Recharts
 
 ---
 
@@ -119,7 +156,7 @@ Open your browser at `http://localhost:5173/` to view the application.
 
 ---
 
-## Production Build
+## Production Build Verification
 
 ```bash
 # Execute TypeScript compilation and Vite production build
@@ -133,3 +170,4 @@ The production assets will be generated in the `dist/` directory.
 ## Data Transparency Disclaimer
 
 > *“StudioPulse analytical outputs are derived from the referenced public research dataset and should not be interpreted as live production telemetry.”*
+
