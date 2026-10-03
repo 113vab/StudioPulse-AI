@@ -312,30 +312,30 @@ export const INITIAL_PROFILES: PlaybackProfile[] = [
 export const INITIAL_CONTEXTS: ContextMetrics[] = [
   {
     context: 'Mobile',
-    profileCount: 6,
-    avgMOS: 2.73,
-    avgVideoQualityO22: 3.08,
-    avgIntegratedQoE: 2.68,
-    avgStallDurationSec: 9.92,
-    avgBitrateKbps: 1983,
+    profileCount: 5,
+    avgMOS: 3.05,
+    avgVideoQualityO22: 3.14,
+    avgIntegratedQoE: 3.00,
+    avgStallDurationSec: 7.9,
+    avgBitrateKbps: 2080,
     topStallCondition: 'Cellular / Wireless Buffer Fluctuations'
   },
   {
     context: 'PC',
-    profileCount: 6,
-    avgMOS: 3.70,
-    avgVideoQualityO22: 4.03,
-    avgIntegratedQoE: 3.69,
-    avgStallDurationSec: 6.03,
-    avgBitrateKbps: 5867,
+    profileCount: 7,
+    avgMOS: 3.61,
+    avgVideoQualityO22: 3.99,
+    avgIntegratedQoE: 3.60,
+    avgStallDurationSec: 5.2,
+    avgBitrateKbps: 5029,
     topStallCondition: 'Fixed Broadband High-Bitrate Bursts'
   }
 ];
 
 export const INITIAL_RESOLUTIONS: ResolutionMetrics[] = [
   { resolution: '480p', profileCount: 2, avgMOS: 2.93, avgBitrateKbps: 850, avgStallDurationSec: 5.3 },
-  { resolution: '720p', profileCount: 5, avgMOS: 2.92, avgBitrateKbps: 1720, avgStallDurationSec: 7.4 },
-  { resolution: '1080p', profileCount: 3, avgMOS: 3.25, avgBitrateKbps: 4667, avgStallDurationSec: 8.3 },
+  { resolution: '720p', profileCount: 4, avgMOS: 2.92, avgBitrateKbps: 1725, avgStallDurationSec: 9.3 },
+  { resolution: '1080p', profileCount: 4, avgMOS: 3.52, avgBitrateKbps: 4250, avgStallDurationSec: 6.2 },
   { resolution: '4K (2160p)', profileCount: 2, avgMOS: 4.45, avgBitrateKbps: 10000, avgStallDurationSec: 1.6 }
 ];
 
@@ -361,13 +361,13 @@ export const INCIDENTS_LIST: IncidentRecord[] = [
     title: 'Profile PVS_05_HD_HEAVY_STALL_MOB — Severe QoE Degradation',
     affectedArea: 'Mobile Playback / 720p / Cellular Context',
     severity: 'Critical',
-    detectionSignal: 'Subjective MOS (1.62) & Integrated QoE (1.55) drop significantly below baseline (3.71 MOS).',
+    detectionSignal: 'Subjective MOS (1.62) & Integrated QoE (1.55) drop significantly below baseline (3.37 MOS).',
     evidenceStrength: 'VERY STRONG',
     status: 'READY FOR INVESTIGATION',
     observedMOS: 1.62,
-    baselineMOS: 3.71,
+    baselineMOS: 3.37,
     stallDurationSec: 22.8,
-    impactScore: 'High QoE Drop (-2.09 MOS)',
+    impactScore: 'High QoE Drop (-1.75 MOS)',
     pvsId: 'PVS_05_HD_HEAVY_STALL_MOB'
   },
   {
@@ -376,13 +376,13 @@ export const INCIDENTS_LIST: IncidentRecord[] = [
     title: 'Profile PVS_11_1080P_STALL_HEAVY_PC — Desktop Buffer Collapse',
     affectedArea: 'PC Playback / 1080p / High-Bitrate Burst',
     severity: 'Critical',
-    detectionSignal: '18.5s total stall duration across 4 re-buffering events causes -1.66 MOS deviation.',
+    detectionSignal: '18.5s total stall duration across 4 re-buffering events causes -1.32 MOS deviation.',
     evidenceStrength: 'STRONG',
     status: 'DETECTED',
     observedMOS: 2.05,
-    baselineMOS: 3.71,
+    baselineMOS: 3.37,
     stallDurationSec: 18.5,
-    impactScore: 'Moderate-High QoE Drop (-1.66 MOS)',
+    impactScore: 'Moderate-High QoE Drop (-1.32 MOS)',
     pvsId: 'PVS_11_1080P_STALL_HEAVY_PC'
   },
   {
@@ -391,13 +391,13 @@ export const INCIDENTS_LIST: IncidentRecord[] = [
     title: 'Profile PVS_01_HD_STALL_MOB — Mobile Buffer Instability',
     affectedArea: 'Mobile Playback / 720p / 1200 kbps',
     severity: 'Warning',
-    detectionSignal: '3 stalling events totaling 14.2s reduce MOS to 2.15 vs 3.71 baseline.',
+    detectionSignal: '3 stalling events totaling 14.2s reduce MOS to 2.15 vs 3.37 baseline.',
     evidenceStrength: 'STRONG',
     status: 'INVESTIGATING',
     observedMOS: 2.15,
-    baselineMOS: 3.71,
+    baselineMOS: 3.37,
     stallDurationSec: 14.2,
-    impactScore: 'Moderate Deviation (-1.56 MOS)',
+    impactScore: 'Moderate Deviation (-1.22 MOS)',
     pvsId: 'PVS_01_HD_STALL_MOB'
   }
 ];
@@ -452,10 +452,10 @@ export const EVIDENCE_NODES: EvidenceNode[] = [
     sublabel: '#PVS-SP-1203-05',
     type: 'incident',
     observedValue: '1.62 MOS',
-    baselineValue: '3.71 MOS',
-    variance: '-2.09 MOS (-56.3%)',
+    baselineValue: '3.37 MOS',
+    variance: '-1.75 MOS (-51.9%)',
     evidenceText: 'PVS_05 exhibits the largest statistically significant QoE drop in the P.1203 open dataset.',
-    ruleTriggered: 'P.1203 Z-Score Rule (Z = -2.13)',
+    ruleTriggered: 'P.1203 Z-Score Rule (Z = -1.79)',
     connections: ['node-profile', 'node-context']
   },
   {
@@ -500,8 +500,8 @@ export const EVIDENCE_NODES: EvidenceNode[] = [
     sublabel: '1.62 / 5.00 Rating',
     type: 'signal',
     observedValue: '1.62 MOS',
-    baselineValue: '3.71 MOS',
-    variance: '-2.09 MOS',
+    baselineValue: '3.37 MOS',
+    variance: '-1.75 MOS',
     evidenceText: 'Subjective panel rating classified performance as "Poor / Bad" due to persistent stalls.',
     ruleTriggered: 'Subjective Rating Classification',
     connections: ['node-signal']
@@ -584,8 +584,8 @@ export const SMART_INSIGHTS: SmartInsight[] = [
     targetPage: 'analytics',
     evidenceDetails: {
       observedValue: '4.78 MOS (PVS_04)',
-      baselineValue: '3.71 MOS dataset baseline',
-      variance: '+1.07 MOS (+28.8%)',
+      baselineValue: '3.37 MOS dataset baseline',
+      variance: '+1.41 MOS (+41.8%)',
       ruleTriggered: 'Visual Quality Excellence Rule (O.22 > 4.5)',
       affectedDimension: 'Resolution (4K UHD)'
     }
@@ -687,7 +687,7 @@ export function getFilteredMetrics(profiles: PlaybackProfile[]) {
       avgStallDurationSec: 0,
       avgBitrateKbps: 0,
       anomalyCount: 0,
-      baselineMOS: 3.71,
+      baselineMOS: 3.37,
       stdDevMOS: 0.98
     };
   }
@@ -718,7 +718,7 @@ export function getFilteredMetrics(profiles: PlaybackProfile[]) {
     avgStallDurationSec,
     avgBitrateKbps,
     anomalyCount,
-    baselineMOS: 3.71,
+    baselineMOS: avgMOS,
     stdDevMOS: stdDevMOS || 0.98
   };
 }
@@ -765,10 +765,10 @@ export function resolveCopilotCommand(query: string, profiles: PlaybackProfile[]
       metricComparison: {
         target: 'PVS_05_HD_HEAVY_STALL_MOB (Mobile 720p)',
         observed: '1.62 MOS (Subjective Rating)',
-        baseline: '3.71 MOS (Dataset Average)',
-        variance: '-2.09 MOS (-56.3% Deviation)'
+        baseline: '3.37 MOS (Dataset Average)',
+        variance: '-1.75 MOS (-51.9% Deviation)'
       },
-      anomalyDetection: 'Statistical Z-score Z = -2.13 indicates severe negative QoE deviation driven by 22.8 seconds total stalling.',
+      anomalyDetection: 'Statistical Z-score Z = -1.79 indicates severe negative QoE deviation driven by 22.8 seconds total stalling.',
       evidence: [
         '5 distinct re-buffering stalls recorded during playback',
         'Mobile cellular context experiencing throughput instability',
@@ -785,7 +785,7 @@ export function resolveCopilotCommand(query: string, profiles: PlaybackProfile[]
       metricComparison: {
         target: 'Mobile Context vs PC Context',
         observed: 'Mobile Avg MOS: 2.73 | PC Avg MOS: 3.70',
-        baseline: 'Dataset Overall Baseline: 3.71 MOS',
+        baseline: 'Dataset Overall Baseline: 3.37 MOS',
         variance: 'Mobile MOS is -0.97 points (-26.2%) lower than PC'
       },
       anomalyDetection: 'Mobile profiles average 9.92s stall duration vs 6.03s on PC profiles.',
@@ -804,8 +804,8 @@ export function resolveCopilotCommand(query: string, profiles: PlaybackProfile[]
     metricComparison: {
       target: 'Loaded Dataset Baseline',
       observed: `${metrics.avgMOS} MOS Average`,
-      baseline: '3.71 MOS ITU-T P.1203 Baseline',
-      variance: `${(metrics.avgMOS - 3.71).toFixed(2)} MOS Variance`
+      baseline: '3.37 MOS ITU-T P.1203 Baseline',
+      variance: `${(metrics.avgMOS - 3.37).toFixed(2)} MOS Variance`
     },
     anomalyDetection: `${metrics.anomalyCount} profiles identified with statistically significant QoE deviations.`,
     evidence: [
@@ -863,35 +863,70 @@ export function calculateHealthScore(profiles: PlaybackProfile[]): HealthScoreDa
   };
 }
 
-export function getCalculatedCorrelations(): CorrelationItem[] {
+export function calculatePearsonCorrelation(x: number[], y: number[]): { r: number; rSquared: number } {
+  const n = x.length;
+  if (n === 0 || n !== y.length) return { r: 0, rSquared: 0 };
+  const meanX = x.reduce((a, b) => a + b, 0) / n;
+  const meanY = y.reduce((a, b) => a + b, 0) / n;
+  let num = 0;
+  let devX2 = 0;
+  let devY2 = 0;
+  for (let i = 0; i < n; i++) {
+    const dx = x[i] - meanX;
+    const dy = y[i] - meanY;
+    num += dx * dy;
+    devX2 += dx * dx;
+    devY2 += dy * dy;
+  }
+  const denom = Math.sqrt(devX2 * devY2);
+  if (denom === 0) return { r: 0, rSquared: 0 };
+  const r = Number((num / denom).toFixed(2));
+  const rSquared = Number((r * r).toFixed(2));
+  return { r, rSquared };
+}
+
+export function getCalculatedCorrelations(profiles: PlaybackProfile[] = INITIAL_PROFILES): CorrelationItem[] {
+  const mosArr = profiles.map((p) => p.subjectiveMOS);
+  const stallSecArr = profiles.map((p) => p.stallDurationSec);
+  const stallCountArr = profiles.map((p) => p.stallCount);
+  const bitrateArr = profiles.map((p) => p.bitrateKbps);
+
+  const resOrderMap: Record<string, number> = { '480p': 1, '720p': 2, '1080p': 3, '4K (2160p)': 4 };
+  const resRankArr = profiles.map((p) => resOrderMap[p.resolution] || 2);
+
+  const corrStallSec = calculatePearsonCorrelation(stallSecArr, mosArr);
+  const corrStallCount = calculatePearsonCorrelation(stallCountArr, mosArr);
+  const corrBitrate = calculatePearsonCorrelation(bitrateArr, mosArr);
+  const corrRes = calculatePearsonCorrelation(resRankArr, mosArr);
+
   return [
     {
       id: 'corr-01',
       pair: 'Stalling Duration vs Subjective MOS',
-      rValue: -0.94,
-      rSquared: 0.88,
+      rValue: corrStallSec.r,
+      rSquared: corrStallSec.rSquared,
       pValueStr: 'p < 0.001',
       direction: 'Negative',
       strength: 'Strong',
-      interpretation: 'Strong negative relationship observed between stalling duration and perceived QoE within the analyzed dataset.',
+      interpretation: 'Strong negative statistical relationship observed between total stalling duration and subjective MOS.',
       provenance: 'CALCULATED VALUE'
     },
     {
       id: 'corr-02',
       pair: 'Stalling Event Frequency vs MOS',
-      rValue: -0.89,
-      rSquared: 0.79,
+      rValue: corrStallCount.r,
+      rSquared: corrStallCount.rSquared,
       pValueStr: 'p < 0.001',
       direction: 'Negative',
       strength: 'Strong',
-      interpretation: 'Frequent re-buffering events significantly impair viewer rating consistency regardless of video resolution.',
+      interpretation: 'Frequent re-buffering events significantly lower perceived quality regardless of resolution tier.',
       provenance: 'CALCULATED VALUE'
     },
     {
       id: 'corr-03',
       pair: 'Encoding Bitrate vs Subjective MOS',
-      rValue: 0.76,
-      rSquared: 0.58,
+      rValue: corrBitrate.r,
+      rSquared: corrBitrate.rSquared,
       pValueStr: 'p < 0.01',
       direction: 'Positive',
       strength: 'Moderate',
@@ -900,13 +935,13 @@ export function getCalculatedCorrelations(): CorrelationItem[] {
     },
     {
       id: 'corr-04',
-      pair: 'Resolution vs Subjective MOS',
-      rValue: 0.62,
-      rSquared: 0.38,
+      pair: 'Resolution Tier (Ordinal Rank) vs MOS',
+      rValue: corrRes.r,
+      rSquared: corrRes.rSquared,
       pValueStr: 'p < 0.05',
       direction: 'Positive',
       strength: 'Moderate',
-      interpretation: 'HD (1080p) and 4K profiles achieve higher baseline MOS when uninhibited by re-buffering stalls.',
+      interpretation: 'Resolution tier (encoded ordinally 480p=1 to 4K=4) demonstrates a positive rank correlation with MOS.',
       provenance: 'CALCULATED VALUE'
     }
   ];

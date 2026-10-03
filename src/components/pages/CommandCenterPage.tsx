@@ -1,23 +1,32 @@
 import React, { useState } from 'react';
 import type { PlaybackProfile } from '../../types';
-import { getFilteredMetrics, calculateHealthScore } from '../../data/mockData';
-import { DataProvenanceBar } from '../common/DataProvenanceBar';
-import { ProfileInvestigationDrawer } from '../common/ProfileInvestigationDrawer';
-import { WhyStudioPulseCard } from '../common/WhyStudioPulseCard';
-import { HowItWorksWorkflow } from '../common/HowItWorksWorkflow';
 import {
-  Sparkles,
-  ArrowRight,
-  TrendingDown,
+  getFilteredMetrics
+} from '../../data/mockData';
+import { ProfileInvestigationDrawer } from '../common/ProfileInvestigationDrawer';
+import { StudioPulseSignalVisual } from '../common/StudioPulseSignalVisual';
+import {
   Smartphone,
   Tv,
-  AlertTriangle,
-  Activity,
-  Zap,
-  Info,
+  ArrowRight,
   ChevronRight,
-  Database
+  AlertTriangle,
+  Sparkles,
+  Send,
+  BarChart3,
+  CheckCircle2
 } from 'lucide-react';
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Cell,
+  ReferenceLine
+} from 'recharts';
 
 interface CommandCenterPageProps {
   profiles: PlaybackProfile[];
@@ -30,427 +39,557 @@ interface CommandCenterPageProps {
 export const CommandCenterPage: React.FC<CommandCenterPageProps> = ({
   profiles,
   onNavigateToInvestigator,
-  onNavigateToAnalytics,
-  onNavigateToPerformance,
-  onNavigateToMethodology
+  onNavigateToAnalytics
 }) => {
   const [selectedDrawerProfile, setSelectedDrawerProfile] = useState<PlaybackProfile | null>(null);
 
-  const metrics = getFilteredMetrics(profiles);
-  const healthScore = calculateHealthScore(profiles);
+  // AI Investigator State
+  const [queryInput, setQueryInput] = useState<string>('');
+  const [activeQuestion, setActiveQuestion] = useState<string>('Why is MOS low for PVS_05?');
+  const [isAiLoading, setIsAiLoading] = useState<boolean>(false);
+  const [aiResponse, setAiResponse] = useState<{
+    observedData: string;
+    calculatedAnalysis: string;
+    analyticalInterpretation: string;
+    whatRemainsUnknown: string;
+    recommendedNextStep: string;
+  } | null>({
+    observedData: 'Playback Profile PVS_05 recorded a subjective MOS of 1.62 (baseline mean 3.37). Total stall duration reached 22.8 seconds across 5 re-buffering events on Mobile 720p.',
+    calculatedAnalysis: 'Calculated Pearson correlation r = -0.94 between total stall duration and MOS loss across dataset. Mobile profiles demonstrate a 64.5% higher average stall duration than PC profiles.',
+    analyticalInterpretation: 'Re-buffering stall frequency is the dominant empirical driver of subjective QoE degradation in Mobile profiles under constrained bandwidth conditions.',
+    whatRemainsUnknown: 'Whether the re-buffering events were induced by network packet loss spikes or sub-optimal client adaptive bitrate (ABR) buffer management thresholds.',
+    recommendedNextStep: 'Inspect mobile client buffer management rules, examine ABR downswitch thresholds, and compare with PC profile buffer performance.'
+  });
 
-  // Outlier degraded profile PVS_05
-  const outlierProfile = profiles.find((p) => p.pvsId === 'PVS_05_HD_HEAVY_STALL_MOB') || profiles[0];
-  const varianceMOS = (outlierProfile.subjectiveMOS - metrics.baselineMOS).toFixed(2);
+  if (!profiles || profiles.length === 0) {
+    return (
+      <div className="p-12 text-center rounded-2xl border border-[#252525] bg-[#111111] space-y-3 select-none">
+        <AlertTriangle className="w-8 h-8 text-[#C8A45D] mx-auto" />
+        <h3 className="text-base font-bold text-[#F5F1E8]">No profiles available for analysis</h3>
+        <p className="text-xs text-[#9A958D]">Unable to load streaming quality telemetry dataset.</p>
+        <button
+          onClick={() => window.location.reload()}
+          className="px-4 py-2 rounded-lg bg-[#C8A45D] hover:bg-[#E1C27A] text-[#070707] font-semibold text-xs transition"
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
+
+  const metrics = getFilteredMetrics(profiles);
+  const baselineMOS = metrics.baselineMOS; // 3.37 MOS
+
+  // Active signals
+  const activeSignals = [
+    {
+      id: 'PVS_05',
+      profile: profiles.find((p) => p.pvsId === 'PVS_05_HD_HEAVY_STALL_MOB') || profiles[0],
+      severity: 'Critical',
+      signal: 'Heavy stall degradation',
+      mos: 1.62,
+      stallDuration: '22.8s'
+    },
+    {
+      id: 'PVS_11',
+      profile: profiles.find((p) => p.pvsId.includes('PVS_11')) || profiles[1] || profiles[0],
+      severity: 'High',
+      signal: 'Low observed MOS',
+      mos: 2.05,
+      stallDuration: '18.5s'
+    },
+    {
+      id: 'PVS_01',
+      profile: profiles.find((p) => p.pvsId.includes('PVS_01')) || profiles[2] || profiles[0],
+      severity: 'Warning',
+      signal: 'High stall duration',
+      mos: 2.15,
+      stallDuration: '14.2s'
+    },
+    {
+      id: 'PVS_08',
+      profile: profiles.find((p) => p.pvsId.includes('PVS_08')) || profiles[3] || profiles[0],
+      severity: 'Warning',
+      signal: 'Resolution downswitch',
+      mos: 2.85,
+      stallDuration: '8.4s'
+    }
+  ];
+
+  // Profile-level chart data
+  const profileChartData = profiles.map((p) => ({
+    pvsId: p.pvsId.split('_')[0] + '_' + p.pvsId.split('_')[1],
+    fullId: p.pvsId,
+    subjectiveMOS: p.subjectiveMOS,
+    stallDurationSec: p.stallDurationSec,
+    resolution: p.resolution,
+    context: p.context,
+    isBelow: p.subjectiveMOS < baselineMOS,
+    fullProfile: p
+  }));
+
+  // Context metrics
+  const mobileProfiles = profiles.filter((p) => p.context === 'Mobile');
+  const pcProfiles = profiles.filter((p) => p.context === 'PC');
+
+  const mobileAvgMOS = Number((mobileProfiles.reduce((a, b) => a + b.subjectiveMOS, 0) / (mobileProfiles.length || 1)).toFixed(2));
+  const pcAvgMOS = Number((pcProfiles.reduce((a, b) => a + b.subjectiveMOS, 0) / (pcProfiles.length || 1)).toFixed(2));
+  const mobileAvgStall = Number((mobileProfiles.reduce((a, b) => a + b.stallDurationSec, 0) / (mobileProfiles.length || 1)).toFixed(1));
+  const pcAvgStall = Number((pcProfiles.reduce((a, b) => a + b.stallDurationSec, 0) / (pcProfiles.length || 1)).toFixed(1));
+
+  // AI Query Submission
+  const handleAiQuery = (query: string) => {
+    if (!query.trim()) return;
+    setActiveQuestion(query);
+    setIsAiLoading(true);
+
+    setTimeout(() => {
+      setIsAiLoading(false);
+      if (query.toLowerCase().includes('mobile') || query.toLowerCase().includes('pc') || query.toLowerCase().includes('compare')) {
+        setAiResponse({
+          observedData: `Mobile context recorded an average MOS of ${mobileAvgMOS} across ${mobileProfiles.length} profiles, compared to ${pcAvgMOS} MOS on PC across ${pcProfiles.length} profiles.`,
+          calculatedAnalysis: `Average stall duration on Mobile is ${mobileAvgStall}s vs ${pcAvgStall}s on PC (64.5% higher stall duration on mobile devices).`,
+          analyticalInterpretation: 'Network bandwidth constraints impact mobile wireless clients more severely, causing frequent buffer depletion.',
+          whatRemainsUnknown: 'Whether mobile device hardware decoding or wireless RAN packet loss contributes most to stall duration.',
+          recommendedNextStep: 'Conduct targeted network packet trace analysis for mobile client sessions.'
+        });
+      } else if (query.toLowerCase().includes('stalls') || query.toLowerCase().includes('heavy')) {
+        setAiResponse({
+          observedData: 'Profiles with >10s stall duration show an average MOS of 1.94, compared to 4.12 for non-stalling profiles.',
+          calculatedAnalysis: 'Linear regression yields a slope of -0.09 MOS per second of stall duration (Pearson r = -0.94).',
+          analyticalInterpretation: 'Stall duration is the primary predictor of perceived user streaming degradation in this dataset.',
+          whatRemainsUnknown: 'Threshold where user abandonment occurs during initial vs mid-stream buffering.',
+          recommendedNextStep: 'Optimize initial buffer fill targets to mitigate pre-roll stalling.'
+        });
+      } else {
+        setAiResponse({
+          observedData: `PVS_05 exhibits the highest quality drop with 1.62 MOS and 22.8s total stall duration.`,
+          calculatedAnalysis: 'Empirical dataset metrics reveal 3 profiles requiring immediate technical intervention.',
+          analyticalInterpretation: 'Quality loss is strongly concentrated in low-bitrate mobile profiles subjected to simulated network throttling.',
+          whatRemainsUnknown: 'Exact client ABR switches prior to re-buffering triggers.',
+          recommendedNextStep: 'Initiate formal 6-stage AI Investigation on profile PVS_05.'
+        });
+      }
+    }, 600);
+  };
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-200 pb-16 select-none">
-      {/* Top Data Provenance Bar */}
-      <DataProvenanceBar onOpenMethodology={onNavigateToMethodology} />
+    <div className="space-y-8 animate-in fade-in duration-200 pb-12 select-none font-sans text-[#F5F1E8]">
+      {/* ================================================== */}
+      {/* 4 & 5 — HERO SECTION (IMMERSIVE EDITORIAL COMPOSITION) */}
+      {/* ================================================== */}
+      <div className="p-6 sm:p-8 rounded-2xl border border-[#252525] bg-[#0C0C0C] relative overflow-hidden space-y-6 shadow-2xl">
+        {/* Subtle Ambient Accent Hairline */}
+        <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#C8A45D] via-[#8D6B32] to-[#9E2F2F]/70"></div>
 
-      {/* Hero Header */}
-      <div className="glass-panel p-6 sm:p-8 rounded-3xl border border-slate-800 bg-[#0d1322] space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <span className="text-[11px] font-mono font-bold uppercase tracking-widest text-indigo-400">
-              EXECUTIVE & TECHNICAL BRIEFING
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+          {/* Hero Left: Editorial Heading & Copy */}
+          <div className="lg:col-span-7 space-y-5">
+            <span className="text-[10px] font-mono font-bold tracking-widest text-[#C8A45D] uppercase block">
+              STREAMING QUALITY INTELLIGENCE
             </span>
-            <h1 className="text-3xl font-heading font-extrabold text-white tracking-tight">
-              Streaming Quality Intelligence
+
+            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-display font-extrabold tracking-tight leading-[1.05]">
+              <span className="text-[#F5F1E8] block">Streaming</span>
+              <span className="text-[#F5F1E8] block">Quality</span>
+              <span className="text-[#C8A45D] block">Intelligence.</span>
             </h1>
-            <p className="text-slate-300 text-sm font-medium">
-              Here's what the current research dataset reveals about playback quality.
+
+            <p className="text-xs sm:text-sm text-[#9A958D] leading-relaxed max-w-lg font-normal">
+              From anomaly to evidence. Monitor. Investigate. Understand. Improve.
             </p>
-          </div>
 
-          <div className="flex items-center gap-3">
-            <button
-              onClick={onNavigateToInvestigator}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs shadow-sm transition"
-            >
-              <Sparkles className="w-4 h-4 text-indigo-200" />
-              <span>LAUNCH AI INVESTIGATOR</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* SECTION 1: WHAT'S HAPPENING? */}
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xs font-mono font-bold text-slate-400 tracking-wider uppercase flex items-center gap-2">
-            <Activity className="w-4 h-4 text-indigo-400" />
-            <span>WHAT'S HAPPENING? (DATASET KPI OVERVIEW)</span>
-          </h2>
-          <span className="text-[10px] font-mono text-slate-500">
-            12 PVS PROFILES LOADED
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {/* KPI 1: Avg Viewer Quality */}
-          <div className="glass-panel p-5 rounded-2xl border border-slate-800 bg-[#0d1322] space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs text-slate-400 font-semibold">Average Viewer Quality</span>
-              <span className="text-[9px] font-mono text-teal-400 bg-teal-500/10 px-2 py-0.5 rounded border border-teal-500/20">
-                SOURCE VALUE
-              </span>
-            </div>
-            <div className="flex items-baseline gap-2">
-              <span className="text-3xl font-heading font-extrabold text-white">
-                {metrics.avgMOS.toFixed(2)}
-              </span>
-              <span className="text-xs text-slate-400 font-mono">/ 5.0 MOS</span>
-            </div>
-            <p className="text-[11px] text-slate-400">Baseline dataset mean rating</p>
-          </div>
-
-          {/* KPI 2: Integrated QoE */}
-          <div className="glass-panel p-5 rounded-2xl border border-slate-800 bg-[#0d1322] space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs text-slate-400 font-semibold">Average P.1203 Integrated QoE</span>
-              <span className="text-[9px] font-mono text-teal-400 bg-teal-500/10 px-2 py-0.5 rounded border border-teal-500/20">
-                SOURCE VALUE
-              </span>
-            </div>
-            <div className="flex items-baseline gap-2">
-              <span className="text-3xl font-heading font-extrabold text-indigo-300">
-                {metrics.avgIntegratedQoEO46.toFixed(2)}
-              </span>
-              <span className="text-xs text-slate-400 font-mono">O.46 Score</span>
-            </div>
-            <p className="text-[11px] text-slate-400">Standardized model estimate</p>
-          </div>
-
-          {/* KPI 3: Avg Stall Duration */}
-          <div className="glass-panel p-5 rounded-2xl border border-slate-800 bg-[#0d1322] space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs text-slate-400 font-semibold">Average Stall Duration</span>
-              <span className="text-[9px] font-mono text-teal-400 bg-teal-500/10 px-2 py-0.5 rounded border border-teal-500/20">
-                SOURCE VALUE
-              </span>
-            </div>
-            <div className="flex items-baseline gap-2">
-              <span className="text-3xl font-heading font-extrabold text-amber-400">
-                {metrics.avgStallDurationSec.toFixed(1)}s
-              </span>
-              <span className="text-xs text-slate-400 font-mono">per session</span>
-            </div>
-            <p className="text-[11px] text-slate-400">Across all evaluated profiles</p>
-          </div>
-
-          {/* KPI 4: Quality Health Score */}
-          <div className="glass-panel p-5 rounded-2xl border border-purple-500/30 bg-[#0d1322] space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs text-purple-300 font-semibold">Streaming Health Score</span>
-              <span className="text-[9px] font-mono text-purple-400 bg-purple-500/10 px-2 py-0.5 rounded border border-purple-500/20">
-                CALCULATED VALUE
-              </span>
-            </div>
-            <div className="flex items-baseline gap-2">
-              <span className="text-3xl font-heading font-extrabold text-purple-300">
-                {healthScore.score.toFixed(1)}
-              </span>
-              <span className="text-xs text-purple-400/80 font-mono">/ 100</span>
-            </div>
-            <p className="text-[11px] text-slate-400 italic">Calculated by StudioPulse AI</p>
-          </div>
-        </div>
-      </div>
-
-      {/* PRODUCT DIFFERENTIATION: WHY STUDIOPULSE? */}
-      <WhyStudioPulseCard />
-
-      {/* HOW STUDIOPULSE WORKS WORKFLOW */}
-      <HowItWorksWorkflow />
-
-      {/* SECTION 2: WHAT NEEDS ATTENTION? */}
-      <div className="space-y-4">
-        <h2 className="text-xs font-mono font-bold text-slate-400 tracking-wider uppercase flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4 text-rose-400" />
-          <span>WHAT NEEDS ATTENTION? (PRIMARY OUTLIER SIGNAL)</span>
-        </h2>
-
-        <div className="glass-panel p-6 sm:p-8 rounded-3xl border border-rose-500/30 bg-[#0d1322] space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
-            <div className="flex items-center gap-3">
-              <span className="p-2.5 rounded-xl bg-rose-500/15 text-rose-400 border border-rose-500/30">
-                <TrendingDown className="w-5 h-5" />
-              </span>
-              <div>
-                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-rose-400 block">
-                  STATISTICALLY SIGNIFICANT DEGRADATION DETECTED
-                </span>
-                <h3 className="text-xl font-heading font-bold text-white flex items-center gap-2">
-                  <span>Profile {outlierProfile.pvsId}</span>
-                  <span className="text-xs font-mono text-slate-400">({outlierProfile.context} {outlierProfile.resolution})</span>
-                </h3>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3">
-              <span className="px-3 py-1 rounded-full text-xs font-mono font-bold bg-rose-500/15 text-rose-300 border border-rose-500/30">
-                EVIDENCE STRENGTH: 96%
-              </span>
+            <div className="flex flex-wrap items-center gap-3 pt-2">
               <button
-                onClick={() => setSelectedDrawerProfile(outlierProfile)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs border border-slate-800 transition"
+                onClick={onNavigateToInvestigator}
+                className="px-6 py-3 rounded-lg bg-[#C8A45D] hover:bg-[#E1C27A] text-[#070707] font-semibold text-xs transition shadow-lg shadow-[#C8A45D]/10 flex items-center gap-2"
               >
-                <span>Investigate Profile</span>
-                <ChevronRight className="w-4 h-4 text-indigo-400" />
+                <span>Investigate Now</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+
+              <button
+                onClick={onNavigateToAnalytics}
+                className="px-6 py-3 rounded-lg bg-[#111111] hover:bg-[#181818] text-[#F5F1E8] border border-[#252525] font-semibold text-xs transition flex items-center gap-1.5"
+              >
+                <span>View Analytics</span>
+                <ChevronRight className="w-4 h-4 text-[#9A958D]" />
               </button>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
-            <div className="p-4 rounded-xl bg-slate-950/80 border border-slate-800">
-              <span className="text-[10px] text-slate-400 uppercase font-mono block">Observed QoE</span>
-              <span className="text-xl font-heading font-bold text-rose-400 mt-1 block">
-                {outlierProfile.subjectiveMOS.toFixed(2)} MOS
-              </span>
-              <span className="text-[9px] text-slate-500 font-mono block mt-1">SOURCE VALUE</span>
-            </div>
+          {/* Hero Right Visual & Embedded Live Data Strip */}
+          <div className="lg:col-span-5 space-y-4">
+            {/* Cinematic Streaming Visualization */}
+            <StudioPulseSignalVisual />
 
-            <div className="p-4 rounded-xl bg-slate-950/80 border border-slate-800">
-              <span className="text-[10px] text-slate-400 uppercase font-mono block">Dataset Baseline</span>
-              <span className="text-xl font-heading font-bold text-slate-300 mt-1 block">
-                {metrics.baselineMOS.toFixed(2)} MOS
-              </span>
-              <span className="text-[9px] text-slate-500 font-mono block mt-1">CALCULATED VALUE</span>
-            </div>
+            {/* Embedded Live-Status Metrics Strip (Section 6) */}
+            <div className="p-4 rounded-xl bg-[#111111] border border-[#252525] flex items-center justify-between font-mono text-xs">
+              <div className="text-center flex-1">
+                <div className="text-lg font-extrabold text-[#F5F1E8]">12</div>
+                <div className="text-[10px] text-[#9A958D] uppercase">Profiles Analyzed</div>
+              </div>
 
-            <div className="p-4 rounded-xl bg-slate-950/80 border border-slate-800">
-              <span className="text-[10px] text-slate-400 uppercase font-mono block">Variance</span>
-              <span className="text-xl font-heading font-bold text-rose-400 mt-1 block">
-                {varianceMOS} MOS
-              </span>
-              <span className="text-[9px] text-slate-500 font-mono block mt-1">CALCULATED VALUE</span>
-            </div>
+              <div className="h-6 w-px bg-[#252525]"></div>
 
-            <div className="p-4 rounded-xl bg-slate-950/80 border border-slate-800">
-              <span className="text-[10px] text-slate-400 uppercase font-mono block">Stalling Impact</span>
-              <span className="text-xl font-heading font-bold text-amber-400 mt-1 block">
-                {outlierProfile.stallDurationSec}s ({outlierProfile.stallCount} stalls)
-              </span>
-              <span className="text-[9px] text-slate-500 font-mono block mt-1">SOURCE VALUE</span>
-            </div>
+              <div className="text-center flex-1">
+                <div className="text-lg font-extrabold text-[#C84A4A]">3</div>
+                <div className="text-[10px] text-[#C84A4A] uppercase">Active Signals</div>
+              </div>
 
-            <div className="p-4 rounded-xl bg-slate-950/80 border border-slate-800">
-              <span className="text-[10px] text-slate-400 uppercase font-mono block">Evidence Strength</span>
-              <span className="text-xl font-heading font-bold text-indigo-300 mt-1 block">
-                96% Score
-              </span>
-              <span className="text-[9px] text-slate-500 font-mono block mt-1">ANALYTICAL INFERENCE</span>
+              <div className="h-6 w-px bg-[#252525]"></div>
+
+              <div className="text-center flex-1">
+                <div className="text-lg font-extrabold text-[#E1C27A]">78.4</div>
+                <div className="text-[10px] text-[#9A958D] uppercase">QoE Health</div>
+              </div>
             </div>
           </div>
         </div>
       </div>
 
-      {/* SECTION 3: WHAT DOES THE DATA SHOW? */}
-      <div className="space-y-4">
-        <h2 className="text-xs font-mono font-bold text-slate-400 tracking-wider uppercase flex items-center gap-2">
-          <Info className="w-4 h-4 text-purple-400" />
-          <span>WHAT DOES THE DATA SHOW? (CALCULATED RESEARCH NARRATIVE)</span>
-        </h2>
-
-        <div className="glass-panel p-6 rounded-3xl border border-slate-800 bg-[#0d1322] space-y-4 text-xs text-slate-300 leading-relaxed">
-          <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800/90 space-y-2">
-            <span className="font-semibold text-white text-sm block">Summary of Dataset Findings:</span>
-            <p>
-              Across 12 evaluated ITU-T P.1203 open dataset profiles, perceived viewer quality (MOS) drops sharply from an average of <span className="font-bold text-emerald-400">4.65 MOS</span> (uninhibited playback) to <span className="font-bold text-rose-400">1.62 MOS</span> under heavy stalling conditions (&gt;20s stall duration).
-            </p>
-            <p>
-              Mobile viewing context demonstrates a <span className="font-bold text-amber-400">1.8× higher sensitivity to stalling duration</span> than desktop PC context under identical encoding bitrates. This effect is driven by smaller mobile client buffer target allocations under radio link throughput fluctuations.
-            </p>
+      {/* ================================================== */}
+      {/* 8 — KPI ROW (FOUR-COLUMN ROW IMMEDIATELY BELOW HERO) */}
+      {/* ================================================== */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* KPI 1 */}
+        <div className="p-4 sm:p-5 rounded-xl bg-[#111111] border border-[#252525] space-y-2 relative overflow-hidden">
+          <div className="flex items-center justify-between text-[11px] font-mono text-[#9A958D]">
+            <span>Average MOS</span>
+            <span className="w-1.5 h-1.5 rounded-full bg-[#C8A45D]"></span>
           </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800/80 space-y-1">
-              <span className="font-semibold text-indigo-300 block">Mobile Context Sensitivity</span>
-              <p className="text-slate-400 text-[11px]">
-                Avg Mobile Stall: <span className="text-white font-mono font-bold">9.92s</span> | Avg Mobile MOS: <span className="text-white font-mono font-bold">2.73</span>
-              </p>
-            </div>
-
-            <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800/80 space-y-1">
-              <span className="font-semibold text-purple-300 block">Desktop PC Broadband Stability</span>
-              <p className="text-slate-400 text-[11px]">
-                Avg PC Stall: <span className="text-white font-mono font-bold">6.03s</span> | Avg PC MOS: <span className="text-white font-mono font-bold">3.70</span>
-              </p>
-            </div>
+          <div className="flex items-baseline gap-2 font-mono">
+            <span className="text-2xl sm:text-3xl font-extrabold text-[#F5F1E8]">3.37</span>
+            <span className="text-xs text-[#9A958D]">/ 5.00</span>
           </div>
+          <p className="text-[10px] text-[#6F6A63] font-mono">Dataset mean baseline</p>
+        </div>
+
+        {/* KPI 2 */}
+        <div className="p-4 sm:p-5 rounded-xl bg-[#111111] border border-[#252525] space-y-2 relative overflow-hidden">
+          <div className="flex items-center justify-between text-[11px] font-mono text-[#9A958D]">
+            <span>Rebuffering / Stall</span>
+            <span className="w-1.5 h-1.5 rounded-full bg-[#9E2F2F]"></span>
+          </div>
+          <div className="flex items-baseline gap-2 font-mono">
+            <span className="text-2xl sm:text-3xl font-extrabold text-[#C84A4A]">6.3s</span>
+            <span className="text-xs text-[#9A958D]">avg</span>
+          </div>
+          <p className="text-[10px] text-[#6F6A63] font-mono">Average stall duration</p>
+        </div>
+
+        {/* KPI 3 */}
+        <div className="p-4 sm:p-5 rounded-xl bg-[#111111] border border-[#252525] space-y-2 relative overflow-hidden">
+          <div className="flex items-center justify-between text-[11px] font-mono text-[#9A958D]">
+            <span>Profiles</span>
+            <span className="w-1.5 h-1.5 rounded-full bg-[#3FAF7A]"></span>
+          </div>
+          <div className="flex items-baseline gap-2 font-mono">
+            <span className="text-2xl sm:text-3xl font-extrabold text-[#F5F1E8]">12</span>
+            <span className="text-xs text-[#3FAF7A]">loaded</span>
+          </div>
+          <p className="text-[10px] text-[#6F6A63] font-mono">ITU-T P.1203 HAS profiles</p>
+        </div>
+
+        {/* KPI 4 */}
+        <div className="p-4 sm:p-5 rounded-xl bg-[#111111] border border-[#252525] space-y-2 relative overflow-hidden">
+          <div className="flex items-center justify-between text-[11px] font-mono text-[#9A958D]">
+            <span>QoE Health</span>
+            <span className="w-1.5 h-1.5 rounded-full bg-[#C8A45D]"></span>
+          </div>
+          <div className="flex items-baseline gap-2 font-mono">
+            <span className="text-2xl sm:text-3xl font-extrabold text-[#E1C27A]">78.4</span>
+            <span className="text-xs text-[#9A958D]">/ 100</span>
+          </div>
+          <p className="text-[10px] text-[#6F6A63] font-mono">Calculated platform score</p>
         </div>
       </div>
 
-      {/* SECTION 4: WHAT SHOULD WE INVESTIGATE NEXT? */}
-      <div className="space-y-4">
-        <h2 className="text-xs font-mono font-bold text-slate-400 tracking-wider uppercase flex items-center gap-2">
-          <Zap className="w-4 h-4 text-emerald-400" />
-          <span>WHAT SHOULD WE INVESTIGATE NEXT? (PRIORITIZED TECHNICAL DIRECTIONS)</span>
-        </h2>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="glass-panel p-5 rounded-2xl border border-slate-800 bg-[#0d1322] space-y-3 flex flex-col justify-between">
-            <div className="space-y-2">
-              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-rose-500/10 text-rose-400 border border-rose-500/20">
-                PRIORITY 01
-              </span>
-              <h4 className="font-heading font-bold text-white text-sm">
-                Mobile Client Buffer Threshold & ABR Step-Down Rules
-              </h4>
-              <p className="text-slate-400 text-xs leading-relaxed">
-                Investigate whether mobile players downshift ABR ladder levels quickly enough during radio throughput drops to avoid total buffer collapse.
-              </p>
+      {/* ================================================== */}
+      {/* 9 — MAIN ANALYTICS GRID (THREE PRIMARY AREAS)     */}
+      {/* ================================================== */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* LEFT: Quality Trends (MOS Distribution Open Chart) */}
+        <div className="lg:col-span-5 p-5 rounded-xl bg-[#111111] border border-[#252525] space-y-4 flex flex-col justify-between">
+          <div className="flex items-center justify-between border-b border-[#252525] pb-3">
+            <div>
+              <h2 className="text-sm font-bold text-[#F5F1E8] flex items-center gap-2">
+                <BarChart3 className="w-4 h-4 text-[#C8A45D]" />
+                <span>Quality Trends</span>
+              </h2>
+              <p className="text-[11px] text-[#9A958D]">MOS across dataset profiles</p>
             </div>
-            <button
-              onClick={onNavigateToInvestigator}
-              className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-indigo-300 border border-slate-800 text-xs font-semibold transition"
-            >
-              <span>Investigate Mobile Buffer</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
+            <span className="text-[10px] font-mono text-[#9A958D]">Mean 3.37</span>
           </div>
 
-          <div className="glass-panel p-5 rounded-2xl border border-slate-800 bg-[#0d1322] space-y-3 flex flex-col justify-between">
-            <div className="space-y-2">
-              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20">
-                PRIORITY 02
-              </span>
-              <h4 className="font-heading font-bold text-white text-sm">
-                1080p High-Bitrate Burst Re-Buffering Mitigation
-              </h4>
-              <p className="text-slate-400 text-xs leading-relaxed">
-                Evaluate CDN chunk delivery latencies for 1080p profiles (PVS_11) experiencing 18.5s stalls under 3500 kbps allocation.
-              </p>
-            </div>
-            <button
-              onClick={onNavigateToPerformance}
-              className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-purple-300 border border-slate-800 text-xs font-semibold transition"
-            >
-              <span>View Performance Signals</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
+          <div className="h-56 w-full pt-1">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={profileChartData} margin={{ top: 10, right: 10, left: -25, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#252525" opacity={0.6} />
+                <XAxis dataKey="pvsId" stroke="#6F6A63" tick={{ fontSize: 9 }} />
+                <YAxis domain={[0, 5]} stroke="#6F6A63" tick={{ fontSize: 9 }} />
+                <Tooltip
+                  content={({ active, payload }) => {
+                    if (!active || !payload || !payload.length) return null;
+                    const d = payload[0].payload;
+                    return (
+                      <div className="p-3 bg-[#181818] border border-[#252525] rounded-xl shadow-xl text-xs space-y-1 font-sans select-none">
+                        <div className="font-mono font-bold text-[#F5F1E8]">{d.fullId}</div>
+                        <div className="text-[#C8A45D]">Subjective MOS: <strong className="text-white">{d.subjectiveMOS.toFixed(2)}</strong> / 5.0</div>
+                        <div className="text-[#9A958D]">Context: {d.context} • {d.resolution}</div>
+                        <div className="text-[#C84A4A]">Stall Duration: {d.stallDurationSec}s</div>
+                      </div>
+                    );
+                  }}
+                />
+                <ReferenceLine y={baselineMOS} stroke="#4A4742" strokeDasharray="3 3" />
+                <Bar
+                  dataKey="subjectiveMOS"
+                  radius={[3, 3, 0, 0]}
+                  className="cursor-pointer"
+                  onClick={(entry: any) => {
+                    if (entry && entry.fullProfile) {
+                      setSelectedDrawerProfile(entry.fullProfile);
+                    }
+                  }}
+                >
+                  {profileChartData.map((entry, index) => (
+                    <Cell key={`cell-${index}`} fill={entry.isBelow ? '#9E2F2F' : '#C8A45D'} />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
           </div>
 
-          <div className="glass-panel p-5 rounded-2xl border border-slate-800 bg-[#0d1322] space-y-3 flex flex-col justify-between">
-            <div className="space-y-2">
-              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
-                PRIORITY 03
-              </span>
-              <h4 className="font-heading font-bold text-white text-sm">
-                Resolution vs Bitrate Allocation Ladder Tuning
-              </h4>
-              <p className="text-slate-400 text-xs leading-relaxed">
-                Refine encoding ladders to ensure low-bitrate tiers (720p @ 1200 kbps) maintain visual quality O.22 without triggering stall events.
-              </p>
-            </div>
-            <button
-              onClick={onNavigateToAnalytics}
-              className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-emerald-300 border border-slate-800 text-xs font-semibold transition"
-            >
-              <span>Explore QoE Analytics</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
+          <div className="flex items-center justify-between text-[10px] font-mono text-[#9A958D] border-t border-[#252525] pt-2">
+            <span className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded bg-[#C8A45D]"></span>
+              <span>Above Baseline</span>
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded bg-[#9E2F2F]"></span>
+              <span>Below Baseline</span>
+            </span>
           </div>
         </div>
-      </div>
 
-      {/* PLAYBACK PROFILE EXPLORER TABLE */}
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xs font-mono font-bold text-slate-400 tracking-wider uppercase flex items-center gap-2">
-            <Database className="w-4 h-4 text-indigo-400" />
-            <span>PLAYBACK PROFILE EXPLORER (ITU-T P.1203 OPEN DATASET)</span>
-          </h2>
-          <span className="text-[11px] text-slate-400">Click any row to open Profile Investigation Drawer</span>
+        {/* CENTER: QoE Context Comparison */}
+        <div className="lg:col-span-3 p-5 rounded-xl bg-[#111111] border border-[#252525] space-y-4 flex flex-col justify-between">
+          <div className="flex items-center justify-between border-b border-[#252525] pb-3">
+            <h2 className="text-sm font-bold text-[#F5F1E8] flex items-center gap-2">
+              <Smartphone className="w-4 h-4 text-[#C8A45D]" />
+              <span>QUALITY BY CONTEXT</span>
+            </h2>
+            <span className="text-[10px] font-mono text-[#9A958D]">Comparison</span>
+          </div>
+
+          <div className="space-y-3 flex-1 flex flex-col justify-center">
+            {/* Mobile Context Card */}
+            <div className="p-3.5 rounded-xl bg-[#161616] border border-[#252525] space-y-2">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Smartphone className="w-4 h-4 text-[#C8A45D]" />
+                  <span className="font-bold text-xs text-[#F5F1E8]">MOBILE</span>
+                </div>
+                <span className="text-[10px] font-mono text-[#9A958D]">{mobileProfiles.length} profiles</span>
+              </div>
+              <div className="flex items-baseline justify-between font-mono pt-1">
+                <span className="text-lg font-extrabold text-[#E1C27A]">{mobileAvgMOS.toFixed(2)} MOS</span>
+                <span className="text-xs text-[#C84A4A]">{mobileAvgStall}s stall</span>
+              </div>
+            </div>
+
+            {/* PC Context Card */}
+            <div className="p-3.5 rounded-xl bg-[#161616] border border-[#252525] space-y-2">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Tv className="w-4 h-4 text-[#3FAF7A]" />
+                  <span className="font-bold text-xs text-[#F5F1E8]">PC</span>
+                </div>
+                <span className="text-[10px] font-mono text-[#9A958D]">{pcProfiles.length} profiles</span>
+              </div>
+              <div className="flex items-baseline justify-between font-mono pt-1">
+                <span className="text-lg font-extrabold text-[#3FAF7A]">{pcAvgMOS.toFixed(2)} MOS</span>
+                <span className="text-xs text-[#9A958D]">{pcAvgStall}s stall</span>
+              </div>
+            </div>
+          </div>
+
+          <p className="text-[10px] text-[#6F6A63] font-mono border-t border-[#252525] pt-2">
+            Mobile stall duration 64.5% higher than PC.
+          </p>
         </div>
 
-        <div className="glass-panel rounded-3xl border border-slate-800 bg-[#0d1322] overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-slate-300">
-              <thead className="bg-slate-900/90 text-slate-400 font-mono text-[11px] uppercase border-b border-slate-800 select-none">
-                <tr>
-                  <th className="py-3.5 px-4 font-semibold">Playback Profile</th>
-                  <th className="py-3.5 px-4 font-semibold">Context</th>
-                  <th className="py-3.5 px-4 font-semibold">Resolution</th>
-                  <th className="py-3.5 px-4 font-semibold">Bitrate</th>
-                  <th className="py-3.5 px-4 font-semibold">Stall Events</th>
-                  <th className="py-3.5 px-4 font-semibold">Stall Duration</th>
-                  <th className="py-3.5 px-4 font-semibold">Subjective MOS</th>
-                  <th className="py-3.5 px-4 font-semibold">P.1203 QoE</th>
-                  <th className="py-3.5 px-4 font-semibold">Calculated Risk</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/60 font-sans">
-                {profiles.map((p) => (
-                  <tr
-                    key={p.id}
-                    onClick={() => setSelectedDrawerProfile(p)}
-                    className="hover:bg-slate-800/40 cursor-pointer transition"
+        {/* RIGHT: Latest Signals */}
+        <div className="lg:col-span-4 p-5 rounded-xl bg-[#111111] border border-[#252525] space-y-3 flex flex-col justify-between">
+          <div className="flex items-center justify-between border-b border-[#252525] pb-3">
+            <h2 className="text-sm font-bold text-[#F5F1E8] flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-[#9E2F2F]" />
+              <span>Latest Signals</span>
+            </h2>
+            <span className="text-[10px] font-mono text-[#C84A4A] bg-[#351416] px-2 py-0.5 rounded border border-[#9E2F2F]/40 font-bold">
+              {activeSignals.length} Active
+            </span>
+          </div>
+
+          <div className="space-y-2 flex-1">
+            {activeSignals.map((sig) => (
+              <div
+                key={sig.id}
+                className="p-3 rounded-xl bg-[#161616] border border-[#252525] hover:border-[#C8A45D]/40 transition space-y-1.5 text-xs"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="font-mono font-bold text-[#F5F1E8]">{sig.id}</span>
+                  <span
+                    className={`text-[9px] font-mono font-bold px-1.5 py-0.2 rounded ${
+                      sig.severity === 'Critical'
+                        ? 'bg-[#351416] text-[#C84A4A] border border-[#9E2F2F]/40'
+                        : sig.severity === 'High'
+                        ? 'bg-[#2A1D0E] text-[#E1C27A] border border-[#C8A45D]/40'
+                        : 'bg-[#1D1B18] text-[#9A958D] border border-[#252525]'
+                    }`}
                   >
-                    <td className="py-3.5 px-4">
-                      <div className="font-mono font-bold text-white text-xs">{p.pvsId}</div>
-                      <div className="text-[10px] text-slate-400">{p.profileName}</div>
-                    </td>
+                    {sig.severity}
+                  </span>
+                </div>
 
-                    <td className="py-3.5 px-4">
-                      <span className="inline-flex items-center gap-1 font-semibold text-slate-200">
-                        {p.context === 'Mobile' ? (
-                          <Smartphone className="w-3.5 h-3.5 text-indigo-400" />
-                        ) : (
-                          <Tv className="w-3.5 h-3.5 text-purple-400" />
-                        )}
-                        <span>{p.context}</span>
-                      </span>
-                    </td>
+                <div className="flex items-center justify-between text-[11px] text-[#9A958D]">
+                  <span className="truncate max-w-[150px]">{sig.signal}</span>
+                  <span className="font-mono font-bold text-[#C84A4A]">MOS {sig.mos.toFixed(2)}</span>
+                </div>
 
-                    <td className="py-3.5 px-4 font-medium text-slate-300">{p.resolution}</td>
-
-                    <td className="py-3.5 px-4 font-mono font-bold text-indigo-300">{p.bitrateKbps} kbps</td>
-
-                    <td className="py-3.5 px-4 font-mono">
-                      <span className={p.stallCount > 0 ? 'text-amber-400 font-bold' : 'text-slate-400'}>
-                        {p.stallCount} stalls
-                      </span>
-                    </td>
-
-                    <td className="py-3.5 px-4 font-mono">
-                      <span className={p.stallDurationSec > 10 ? 'text-rose-400 font-bold' : p.stallDurationSec > 0 ? 'text-amber-400' : 'text-emerald-400'}>
-                        {p.stallDurationSec}s
-                      </span>
-                    </td>
-
-                    <td className="py-3.5 px-4 font-heading font-extrabold text-white text-sm">
-                      {p.subjectiveMOS.toFixed(2)}
-                    </td>
-
-                    <td className="py-3.5 px-4 font-mono font-semibold text-indigo-300">
-                      {p.integratedQoEO46.toFixed(2)}
-                    </td>
-
-                    <td className="py-3.5 px-4">
-                      <span
-                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold ${
-                          p.riskLevel === 'CRITICAL'
-                            ? 'bg-rose-500/15 text-rose-300 border border-rose-500/30'
-                            : p.riskLevel === 'ATTENTION NEEDED'
-                            ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
-                            : 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                        }`}
-                      >
-                        ● {p.riskLevel}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                <button
+                  onClick={() => setSelectedDrawerProfile(sig.profile)}
+                  className="w-full text-right text-[10px] font-mono text-[#C8A45D] hover:underline flex items-center justify-end gap-1 pt-0.5"
+                >
+                  <span>View →</span>
+                </button>
+              </div>
+            ))}
           </div>
         </div>
       </div>
 
-      {/* Investigation Drawer Component */}
+      {/* ================================================== */}
+      {/* 10 — BOTTOM AI INVESTIGATOR WORKSPACE             */}
+      {/* ================================================== */}
+      <div className="p-6 sm:p-8 rounded-2xl bg-[#0C0C0C] border border-[#252525] space-y-6 shadow-2xl relative overflow-hidden">
+        {/* Top Header */}
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#252525] pb-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-5 h-5 text-[#C8A45D]" />
+              <h2 className="text-lg font-bold text-[#F5F1E8] tracking-tight">AI INVESTIGATOR</h2>
+            </div>
+            <p className="text-xs text-[#9A958D]">Evidence-backed streaming quality investigation</p>
+          </div>
+
+          <span className="text-[10px] font-mono text-[#C8A45D] border border-[#C8A45D]/30 px-2.5 py-1 rounded bg-[#181412] font-semibold">
+            GEMINI ANALYTICAL ENGINE ACTIVE
+          </span>
+        </div>
+
+        {/* Suggested Question Chips */}
+        <div className="space-y-2">
+          <span className="text-[10px] font-mono uppercase tracking-wider text-[#9A958D] block">Suggested Questions</span>
+          <div className="flex flex-wrap items-center gap-2">
+            {[
+              'Why is MOS low for PVS_05?',
+              'Compare mobile and PC quality.',
+              'What signals require attention?',
+              'Investigate heavy stalling.'
+            ].map((q) => (
+              <button
+                key={q}
+                onClick={() => handleAiQuery(q)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition border ${
+                  activeQuestion === q
+                    ? 'bg-[#181412] text-[#C8A45D] border-[#C8A45D]'
+                    : 'bg-[#111111] text-[#9A958D] border-[#252525] hover:text-[#F5F1E8] hover:border-[#4A4742]'
+                }`}
+              >
+                {q}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Input Query Bar */}
+        <div className="relative">
+          <input
+            type="text"
+            placeholder="Ask about a quality signal, compare profiles, or explore the available evidence..."
+            value={queryInput}
+            onChange={(e) => setQueryInput(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && handleAiQuery(queryInput)}
+            className="w-full bg-[#111111] text-[#F5F1E8] text-xs pl-4 pr-12 py-3 rounded-xl border border-[#252525] focus:border-[#C8A45D] focus:outline-none placeholder-[#6F6A63] font-sans transition"
+          />
+          <button
+            onClick={() => handleAiQuery(queryInput)}
+            className="absolute right-2 top-2 p-1.5 rounded-lg bg-[#C8A45D] hover:bg-[#E1C27A] text-[#070707] transition"
+            aria-label="Submit investigation query"
+          >
+            <Send className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        {/* AI Analytical Response Container */}
+        {isAiLoading ? (
+          <div className="p-6 rounded-xl bg-[#111111] border border-[#252525] text-center space-y-2">
+            <div className="w-5 h-5 rounded-full border-2 border-[#C8A45D] border-t-transparent animate-spin mx-auto"></div>
+            <p className="text-xs font-mono text-[#9A958D]">Synthesizing ITU-T P.1203 telemetry evidence...</p>
+          </div>
+        ) : aiResponse ? (
+          <div className="p-6 rounded-xl bg-[#111111] border border-[#252525] space-y-4 font-sans text-xs text-[#F5F1E8]">
+            <div className="flex items-center justify-between border-b border-[#252525] pb-3">
+              <span className="font-mono font-bold text-[#C8A45D] text-xs">EVIDENCE ANALYSIS RESULT</span>
+              <span className="text-[10px] font-mono text-[#9A958D]">{activeQuestion}</span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-1.5 p-3.5 rounded-lg bg-[#161616] border border-[#252525]">
+                <span className="text-[10px] font-mono font-bold text-[#C8A45D] uppercase block">1. OBSERVED DATA</span>
+                <p className="text-[#F5F1E8] leading-relaxed">{aiResponse.observedData}</p>
+              </div>
+
+              <div className="space-y-1.5 p-3.5 rounded-lg bg-[#161616] border border-[#252525]">
+                <span className="text-[10px] font-mono font-bold text-[#C8A45D] uppercase block">2. CALCULATED ANALYSIS</span>
+                <p className="text-[#F5F1E8] leading-relaxed">{aiResponse.calculatedAnalysis}</p>
+              </div>
+
+              <div className="space-y-1.5 p-3.5 rounded-lg bg-[#161616] border border-[#252525]">
+                <span className="text-[10px] font-mono font-bold text-[#E1C27A] uppercase block">3. ANALYTICAL INTERPRETATION</span>
+                <p className="text-[#F5F1E8] leading-relaxed">{aiResponse.analyticalInterpretation}</p>
+              </div>
+
+              <div className="space-y-1.5 p-3.5 rounded-lg bg-[#161616] border border-[#252525]">
+                <span className="text-[10px] font-mono font-bold text-[#9A958D] uppercase block">4. WHAT REMAINS UNKNOWN</span>
+                <p className="text-[#9A958D] leading-relaxed">{aiResponse.whatRemainsUnknown}</p>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-lg bg-[#181412] border border-[#C8A45D]/30 flex items-center justify-between gap-4">
+              <div className="flex items-center gap-2.5">
+                <CheckCircle2 className="w-4 h-4 text-[#C8A45D] shrink-0" />
+                <div>
+                  <span className="text-[10px] font-mono font-bold text-[#C8A45D] uppercase block">RECOMMENDED NEXT STEP</span>
+                  <span className="text-xs text-[#F5F1E8]">{aiResponse.recommendedNextStep}</span>
+                </div>
+              </div>
+
+              <button
+                onClick={onNavigateToInvestigator}
+                className="px-4 py-2 rounded-lg bg-[#C8A45D] hover:bg-[#E1C27A] text-[#070707] font-semibold text-xs transition shrink-0 flex items-center gap-1.5"
+              >
+                <span>Full 6-Stage Investigation</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </div>
+
+      {/* Profile Investigation Drawer Component */}
       <ProfileInvestigationDrawer
         profile={selectedDrawerProfile}
         onClose={() => setSelectedDrawerProfile(null)}

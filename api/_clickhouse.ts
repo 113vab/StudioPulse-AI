@@ -162,13 +162,13 @@ export async function queryClickHouseAnalytics() {
       message: `ClickHouse Connection Error: ${error.message || error}. Running on verified fallback dataset.`,
       queryEngine: 'ClickHouse Error Fallback',
       overallStats: {
-        totalProfiles: 12,
-        avgMOS: 3.71,
+        totalProfiles: INITIAL_PROFILES.length,
+        avgMOS: Number((INITIAL_PROFILES.reduce((a, b) => a + b.subjectiveMOS, 0) / INITIAL_PROFILES.length).toFixed(2)),
         minMOS: 1.62,
         maxMOS: 4.78,
-        avgStallSec: 4.2,
+        avgStallSec: Number((INITIAL_PROFILES.reduce((a, b) => a + b.stallDurationSec, 0) / INITIAL_PROFILES.length).toFixed(1)),
         maxStallSec: 22.8,
-        avgQoE: 3.65
+        avgQoE: Number((INITIAL_PROFILES.reduce((a, b) => a + b.integratedQoEO46, 0) / INITIAL_PROFILES.length).toFixed(2))
       },
       worstProfiles: INITIAL_PROFILES.filter((p) => p.subjectiveMOS < 2.5).map((p) => ({
         pvsId: p.pvsId,

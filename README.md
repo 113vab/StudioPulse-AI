@@ -1,6 +1,6 @@
-# StudioPulse AI
+# StudioPulse
 
-> **Streaming Quality Intelligence & Investigation Platform**
+> **Streaming Quality Intelligence Platform**
 > 
 > *“Evidence-backed streaming QoE investigation platform that turns performance signals into actionable investigation paths.”*
 
@@ -17,7 +17,7 @@ Real Analytical Queries (SQL)
         ↓
 Serverless Backend API (/api/*)
         ↓
-Gemini AI Investigation Layer (Google Cloud AI)
+Gemini Investigation Layer (Google Cloud AI)
         ↓
 Evidence-Backed Response
         ↓
@@ -28,9 +28,9 @@ StudioPulse React Dashboard
 
 ## Overview
 
-**StudioPulse AI** is an intelligent Streaming Quality of Experience (QoE) investigation platform designed to analyze standardized HAS streaming session data and identify factors affecting viewer engagement and streaming quality. 
+**StudioPulse** is an intelligent Streaming Quality of Experience (QoE) investigation platform designed to analyze standardized HAS streaming session data and identify factors affecting viewer engagement and streaming quality. 
 
-Rather than functioning as a passive metrics dashboard, StudioPulse AI transforms streaming performance signals into a structured, evidence-backed investigation workflow powered by **ClickHouse Cloud** for real-time analytical SQL queries and **Google Gemini AI** for evidence-based natural language investigation synthesis.
+Rather than functioning as a passive metrics dashboard, StudioPulse transforms streaming performance signals into a structured, evidence-backed investigation workflow powered by **ClickHouse Cloud** for real-time analytical SQL queries and **Google Gemini** for evidence-based natural language investigation synthesis.
 
 ---
 
@@ -41,8 +41,8 @@ DATA (ClickHouse) ➔ SIGNAL DETECTION ➔ CALCULATED STATS ➔ GEMINI INVESTIGA
 ```
 
 1. **DATA (ClickHouse):** Standardized HAS QoE test profiles stored in ClickHouse Cloud (`p1203_profiles` table).
-2. **SIGNAL DETECTION & CALCULATED STATS:** Server-side SQL aggregations calculating dataset baselines ($\mu = 3.71$ MOS), minimum/maximum MOS, stall durations, and context comparisons (Mobile vs PC).
-3. **GEMINI INVESTIGATION LAYER:** Google Gemini AI (`gemini-1.5-flash`) executing server-side to synthesize structured evidence payloads into cautious, evidence-backed investigation directions.
+2. **SIGNAL DETECTION & CALCULATED STATS:** Server-side SQL aggregations calculating dataset baselines ($\mu = 3.37$ MOS), minimum/maximum MOS, stall durations, and context comparisons (Mobile vs PC).
+3. **GEMINI INVESTIGATION LAYER:** Google Gemini (`gemini-1.5-flash`) executing server-side to synthesize structured evidence payloads into cautious, evidence-backed investigation directions.
 4. **EVIDENCE-BACKED RESPONSE:** Copilot and Autonomous Investigator delivering structured interpretations distinguishing `OBSERVED DATA`, `CALCULATED ANALYSIS`, and `ANALYTICAL INTERPRETATION`.
 5. **RECOMMENDED ACTION:** Prioritized engineering remediation roadmap with transparent evidence strength scores.
 
@@ -51,10 +51,10 @@ DATA (ClickHouse) ➔ SIGNAL DETECTION ➔ CALCULATED STATS ➔ GEMINI INVESTIGA
 ## Key Features
 
 - **Real ClickHouse Cloud Database Integration:** Serverless backend queries executing real SQL aggregations (`avg(subjective_mos)`, stall duration breakdown, mobile vs PC context comparison).
-- **Google Gemini AI Investigation Layer:** Live AI synthesis via `@google/generative-ai` SDK (`gemini-1.5-flash`) consuming structured evidence payloads and outputting cautious technical investigation directions.
+- **Google Gemini Investigation Layer:** Live synthesis via `@google/generative-ai` SDK (`gemini-1.5-flash`) consuming structured evidence payloads and outputting cautious technical investigation directions.
 - **Streaming QoE Analytics & Intelligence Layer:** Real-time Quality Health Score calculation ($78.4 / 100$) derived from subjective ratings, stall penalties, and bitrate efficiency.
-- **Statistical Baseline Comparison:** Z-score anomaly evaluation comparing profile metrics against calculated dataset means ($\mu = 3.71$, $\sigma = 0.98$).
-- **StudioPulse Copilot (`/api/copilot`):** Interactive AI copilot executing server-side ClickHouse queries and Gemini natural language synthesis.
+- **Statistical Baseline Comparison:** Z-score anomaly evaluation comparing profile metrics against calculated dataset means ($\mu = 3.37$, $\sigma = 0.98$).
+- **StudioPulse Copilot (`/api/copilot`):** Interactive copilot executing server-side ClickHouse queries and Gemini natural language synthesis.
 - **Profile Investigation Drawer:** Deep-dive modal revealing exact source data, baseline comparison, variance, evidence, and next steps for every test profile.
 - **Data Provenance & Integrity Panel:** Dynamic audit logging tracking profile counts, null rates, and provenance tiers.
 

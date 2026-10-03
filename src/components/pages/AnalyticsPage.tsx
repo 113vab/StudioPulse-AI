@@ -2,19 +2,16 @@ import React, { useState } from 'react';
 import type { PlaybackProfile, FilterState } from '../../types';
 import {
   getFilteredProfiles,
-  INITIAL_CONTEXTS,
-  INITIAL_RESOLUTIONS,
+  getFilteredMetrics,
   calculateHealthScore,
   getCalculatedCorrelations
 } from '../../data/mockData';
-import { DataProvenanceBar } from '../common/DataProvenanceBar';
 import { ProfileInvestigationDrawer } from '../common/ProfileInvestigationDrawer';
 import {
   BarChart2,
-  Smartphone,
-  Film,
   Activity,
-  Cpu
+  Download,
+  TrendingDown
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -36,23 +33,33 @@ interface AnalyticsPageProps {
   filters: FilterState;
   onNavigateToMethodology?: () => void;
   onNavigateToInvestigator?: () => void;
+  onOpenExportModal?: () => void;
 }
 
 export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
   profiles,
   filters,
-  onNavigateToMethodology,
-  onNavigateToInvestigator
+  onNavigateToInvestigator,
+  onOpenExportModal
 }) => {
   const [selectedDrawerProfile, setSelectedDrawerProfile] = useState<PlaybackProfile | null>(null);
 
-  const filtered = getFilteredProfiles(profiles, filters);
-  const healthScore = calculateHealthScore(filtered);
-  const correlations = getCalculatedCorrelations();
+  const filteredProfiles = getFilteredProfiles(profiles, filters);
+  const metrics = getFilteredMetrics(filteredProfiles);
+  const healthScore = calculateHealthScore(filteredProfiles);
+  const correlations = getCalculatedCorrelations(filteredProfiles);
 
-  // Prepare scatter chart data from real dataset profiles
-  const scatterData = filtered.map((p) => ({
-    name: p.pvsId,
+  const baselineMOS = metrics.baselineMOS; // 3.37 MOS dataset mean
+  const stdDevMOS = metrics.stdDevMOS || 1.00;
+
+  const corrStallSecItem = correlations.find((c) => c.id === 'corr-01') || correlations[0];
+
+  const profilesBelowBaseline = filteredProfiles
+    .filter((p) => p.subjectiveMOS < baselineMOS)
+    .sort((a, b) => a.subjectiveMOS - b.subjectiveMOS);
+
+  const scatterData = filteredProfiles.map((p) => ({
+    pvsId: p.pvsId,
     profileName: p.profileName,
     stallDuration: p.stallDurationSec,
     subjectiveMOS: p.subjectiveMOS,
@@ -63,213 +70,256 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
     fullProfile: p
   }));
 
-  // Scatter Custom Tooltip with explicit SOURCE VALUE provenance tag
-  const ScatterCustomTooltip = ({ active, payload }: any) => {
-    if (active && payload && payload.length) {
-      const data = payload[0].payload;
-      return (
-        <div className="glass-panel p-4 rounded-xl border border-slate-700 bg-slate-900 shadow-2xl text-xs space-y-2 select-none min-w-[240px]">
-          <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-            <div>
-              <div className="font-mono font-bold text-white text-xs">{data.name}</div>
-              <div className="text-[10px] text-slate-400">{data.context} • {data.resolution}</div>
-            </div>
-            <span className="text-[9px] font-mono text-teal-400 bg-teal-500/10 px-2 py-0.5 rounded border border-teal-500/20">
-              SOURCE VALUE
-            </span>
-          </div>
-
-          <div className="space-y-1 font-mono text-[11px]">
-            <div className="flex justify-between">
-              <span className="text-slate-400">Subjective MOS:</span>
-              <span className="font-bold text-white">{data.subjectiveMOS.toFixed(2)} / 5.0</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-400">Stall Duration:</span>
-              <span className={`font-bold ${data.stallDuration > 10 ? 'text-rose-400' : data.stallDuration > 0 ? 'text-amber-400' : 'text-emerald-400'}`}>
-                {data.stallDuration}s
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-400">Encoding Bitrate:</span>
-              <span className="font-bold text-indigo-300">{data.bitrateKbps} kbps</span>
-            </div>
-          </div>
-
-          <div className="pt-1 border-t border-slate-800 flex justify-between items-center text-[10px]">
-            <span className="text-slate-400">Risk Assessment:</span>
-            <span
-              className={`font-mono font-bold px-2 py-0.5 rounded-full ${
-                data.riskLevel === 'CRITICAL'
-                  ? 'bg-rose-500/20 text-rose-300'
-                  : data.riskLevel === 'ATTENTION NEEDED'
-                  ? 'bg-amber-500/20 text-amber-300'
-                  : 'bg-emerald-500/20 text-emerald-300'
-              }`}
-            >
-              ● {data.riskLevel}
-            </span>
-          </div>
-        </div>
-      );
-    }
-    return null;
-  };
-
-  const BarCustomTooltip = ({ active, payload, label }: any) => {
-    if (active && payload && payload.length) {
-      return (
-        <div className="glass-panel p-3 rounded-xl border border-slate-700 bg-slate-900 shadow-2xl text-xs space-y-1">
-          <div className="font-bold text-slate-200 border-b border-slate-800 pb-1 mb-1">{label || payload[0].name}</div>
-          {payload.map((entry: any, index: number) => (
-            <div key={`item-${index}`} className="flex items-center justify-between gap-4">
-              <span style={{ color: entry.color }}>{entry.name}:</span>
-              <span className="font-mono font-bold text-white">{entry.value}</span>
-            </div>
-          ))}
-        </div>
-      );
-    }
-    return null;
-  };
+  const profileMosChartData = filteredProfiles.map((p) => {
+    const diff = p.subjectiveMOS - baselineMOS;
+    const zScore = Number((diff / stdDevMOS).toFixed(2));
+    return {
+      pvsId: p.pvsId.split('_')[0] + '_' + p.pvsId.split('_')[1],
+      fullId: p.pvsId,
+      subjectiveMOS: p.subjectiveMOS,
+      integratedQoE: p.integratedQoEO46,
+      stallDuration: p.stallDurationSec,
+      baselineMOS,
+      zScore,
+      isBelow: p.subjectiveMOS < baselineMOS,
+      fullProfile: p
+    };
+  });
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-200 pb-16 select-none">
-      {/* Top Provenance Bar */}
-      <DataProvenanceBar onOpenMethodology={onNavigateToMethodology} />
+    <div className="space-y-8 animate-in fade-in duration-200 pb-16 select-none font-sans text-[#F5F1E8]">
+      {/* Header */}
+      <div className="p-6 sm:p-8 rounded-2xl border border-[#252525] bg-[#0C0C0C] relative overflow-hidden space-y-4 shadow-2xl">
+        <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#C8A45D] via-[#8D6B32] to-[#9E2F2F]"></div>
 
-      {/* Page Title */}
-      <div className="glass-panel p-6 sm:p-8 rounded-3xl border border-slate-800 bg-[#0d1322] space-y-2">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
-            <span className="px-3 py-1 rounded-full text-xs font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 uppercase tracking-wider flex items-center gap-1.5 w-fit">
-              <BarChart2 className="w-3.5 h-3.5 text-indigo-400" />
-              QoE Relationship & Statistical Explorer
+            <span className="text-[10px] font-mono font-bold tracking-widest text-[#C8A45D] uppercase block">
+              MULTIVARIATE STATISTICAL EXPLORER
             </span>
-            <h1 className="text-3xl font-heading font-extrabold text-white tracking-tight">
-              ANALYTICS ENGINE
+            <h1 className="text-3xl sm:text-4xl font-display font-extrabold text-[#F5F1E8] tracking-tight">
+              ANALYTICS & STATISTICAL EXPLORER
             </h1>
-            <p className="text-slate-300 text-sm max-w-xl">
-              "Statistical quality breakdown and correlation models derived strictly from the ITU-T P.1203 open dataset."
+            <p className="text-xs sm:text-sm text-[#9A958D] max-w-xl">
+              Multivariate statistical breakdown, Z-score evaluations, correlation modeling, and quality distribution derived from the ITU-T P.1203 dataset.
             </p>
           </div>
 
-          <div className="px-4 py-2.5 rounded-2xl bg-purple-500/10 border border-purple-500/20 text-xs space-y-1">
-            <span className="text-[10px] text-purple-400 font-bold uppercase block">HEALTH SCORE</span>
-            <div className="flex items-baseline gap-1.5">
-              <span className="font-heading font-extrabold text-2xl text-purple-300">{healthScore.score.toFixed(1)}</span>
-              <span className="text-[10px] text-purple-400 font-mono">/ 100</span>
-            </div>
-            <span className="text-[9px] text-slate-400 block font-mono italic">Calculated by StudioPulse AI</span>
+          <div className="flex items-center gap-3">
+            {onOpenExportModal && (
+              <button
+                onClick={onOpenExportModal}
+                className="px-4 py-2.5 rounded-lg bg-[#C8A45D] hover:bg-[#E1C27A] text-[#070707] font-semibold text-xs transition shadow-md flex items-center gap-2"
+              >
+                <Download className="w-4 h-4" />
+                <span>Export Analytics</span>
+              </button>
+            )}
           </div>
         </div>
       </div>
 
-      {/* 1. QoE INTELLIGENCE LAYER CARD */}
-      <div className="glass-panel p-6 rounded-3xl border border-purple-500/30 bg-[#0d1322] space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
-          <div className="flex items-center gap-2.5">
-            <Cpu className="w-5 h-5 text-purple-400" />
-            <h2 className="text-base font-heading font-bold text-white">
-              Calculated Streaming Quality Health Score
-            </h2>
-          </div>
-          <span className="text-[10px] font-mono text-purple-400 bg-purple-500/10 px-2.5 py-1 rounded-full border border-purple-500/20 font-semibold">
-            Calculated by StudioPulse AI
+      {/* 1. OVERALL QOE SUMMARY METRICS (6 KEY METRICS) */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between border-b border-[#252525] pb-2">
+          <h2 className="text-xs font-mono font-bold text-[#C8A45D] uppercase flex items-center gap-2">
+            <Activity className="w-4 h-4 text-[#C8A45D]" />
+            <span>1. OVERALL QOE SUMMARY METRICS</span>
+          </h2>
+          <span className="text-[10px] font-mono text-[#9A958D]">
+            {metrics.totalProfiles} PROFILES EVALUATED
           </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 pt-1">
-          <div className="p-4 rounded-xl bg-slate-900/80 border border-slate-800 space-y-1">
-            <span className="text-[10px] font-mono text-slate-400 uppercase block">MOS Component (40%)</span>
-            <span className="text-xl font-heading font-bold text-white">
-              {healthScore.breakdown.mosContribution.toFixed(1)} pts
-            </span>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          <div className="p-4 rounded-xl bg-[#111111] border border-[#252525] space-y-1 font-mono">
+            <span className="text-[10px] text-[#9A958D] font-sans block">Average MOS</span>
+            <div className="text-2xl font-bold text-[#F5F1E8]">{metrics.avgMOS.toFixed(2)}</div>
+            <span className="text-[10px] text-[#6F6A63] block">Baseline Mean</span>
           </div>
 
-          <div className="p-4 rounded-xl bg-slate-900/80 border border-slate-800 space-y-1">
-            <span className="text-[10px] font-mono text-slate-400 uppercase block">P.1203 QoE Component (30%)</span>
-            <span className="text-xl font-heading font-bold text-indigo-300">
-              {healthScore.breakdown.qoeContribution.toFixed(1)} pts
-            </span>
+          <div className="p-4 rounded-xl bg-[#111111] border border-[#252525] space-y-1 font-mono">
+            <span className="text-[10px] text-[#9A958D] font-sans block">P.1203 QoE (O.46)</span>
+            <div className="text-2xl font-bold text-[#E1C27A]">{metrics.avgIntegratedQoEO46.toFixed(2)}</div>
+            <span className="text-[10px] text-[#6F6A63] block">Integrated Score</span>
           </div>
 
-          <div className="p-4 rounded-xl bg-slate-900/80 border border-slate-800 space-y-1">
-            <span className="text-[10px] font-mono text-slate-400 uppercase block">Stalling Retention (20%)</span>
-            <span className="text-xl font-heading font-bold text-amber-400">
-              {healthScore.breakdown.stallPenalty.toFixed(1)} pts
-            </span>
+          <div className="p-4 rounded-xl bg-[#111111] border border-[#252525] space-y-1 font-mono">
+            <span className="text-[10px] text-[#9A958D] font-sans block">Avg Stall Duration</span>
+            <div className="text-2xl font-bold text-[#C84A4A]">{metrics.avgStallDurationSec.toFixed(1)}s</div>
+            <span className="text-[10px] text-[#6F6A63] block">Per Stream Session</span>
           </div>
 
-          <div className="p-4 rounded-xl bg-slate-900/80 border border-slate-800 space-y-1">
-            <span className="text-[10px] font-mono text-slate-400 uppercase block">Bitrate Allocation (10%)</span>
-            <span className="text-xl font-heading font-bold text-emerald-400">
-              {healthScore.breakdown.bitrateContribution.toFixed(1)} pts
-            </span>
+          <div className="p-4 rounded-xl bg-[#111111] border border-[#252525] space-y-1 font-mono">
+            <span className="text-[10px] text-[#9A958D] font-sans block">Avg Stall Count</span>
+            <div className="text-2xl font-bold text-[#C84A4A]">
+              {(filteredProfiles.reduce((acc, p) => acc + p.stallCount, 0) / (filteredProfiles.length || 1)).toFixed(1)}
+            </div>
+            <span className="text-[10px] text-[#6F6A63] block">Rebuffers / Session</span>
+          </div>
+
+          <div className="p-4 rounded-xl bg-[#111111] border border-[#252525] space-y-1 font-mono">
+            <span className="text-[10px] text-[#9A958D] font-sans block">Average Bitrate</span>
+            <div className="text-2xl font-bold text-[#E1C27A]">{metrics.avgBitrateKbps.toLocaleString()}</div>
+            <span className="text-[10px] text-[#6F6A63] block">kbps Bandwidth</span>
+          </div>
+
+          <div className="p-4 rounded-xl bg-[#111111] border border-[#C8A45D]/30 space-y-1 font-mono">
+            <span className="text-[10px] text-[#C8A45D] font-sans block">QoE Health</span>
+            <div className="text-2xl font-bold text-[#C8A45D]">{healthScore.score.toFixed(1)}</div>
+            <span className="text-[10px] text-[#C8A45D] block">{healthScore.rating}</span>
           </div>
         </div>
       </div>
 
-      {/* 2. QoE vs TOTAL STALL DURATION BUBBLE CHART */}
-      <div className="glass-panel p-6 sm:p-8 rounded-3xl border border-slate-800 bg-[#0d1322] space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <Activity className="w-5 h-5 text-indigo-400" />
-              <h2 className="text-lg font-heading font-bold text-white">
-                QoE vs Total Stall Duration Relationship
-              </h2>
+      {/* 2. MOS ANALYSIS & BASELINE COMPARISON */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Profile-level MOS Chart */}
+        <div className="p-6 rounded-2xl bg-[#111111] border border-[#252525] space-y-4 lg:col-span-2 flex flex-col justify-between">
+          <div className="flex items-center justify-between border-b border-[#252525] pb-3">
+            <div>
+              <h3 className="text-sm font-bold text-[#F5F1E8] flex items-center gap-2">
+                <BarChart2 className="w-4 h-4 text-[#C8A45D]" />
+                <span>Profile-Level MOS vs Baseline ({baselineMOS.toFixed(2)} MOS)</span>
+              </h3>
+              <p className="text-xs text-[#9A958D]">Reference line indicates dataset mean baseline (3.37 MOS). Red bars indicate below baseline.</p>
             </div>
-            <p className="text-slate-400 text-xs mt-0.5">
-              Scatter plot of subjective MOS vs total stall duration (seconds). Bubble size represents encoding bitrate (kbps).
-            </p>
+            <span className="text-[10px] font-mono text-[#C8A45D]">ITU-T P.1203</span>
           </div>
 
-          <div className="flex items-center gap-2 text-xs">
-            <span className="text-[10px] font-mono text-teal-400 bg-teal-500/10 px-2.5 py-1 rounded-full border border-teal-500/20 font-semibold">
-              SOURCE VALUE TOOLTIPS
-            </span>
+          <div className="h-64 w-full pt-1">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={profileMosChartData} margin={{ top: 15, right: 10, left: -20, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#252525" opacity={0.6} />
+                <XAxis dataKey="pvsId" stroke="#6F6A63" tick={{ fontSize: 9 }} />
+                <YAxis domain={[0, 5]} stroke="#6F6A63" tick={{ fontSize: 9 }} />
+                <Tooltip
+                  content={({ active, payload }) => {
+                    if (!active || !payload || !payload.length) return null;
+                    const d = payload[0].payload;
+                    return (
+                      <div className="p-3 bg-[#181412] border border-[#252525] rounded-xl shadow-xl text-xs space-y-1 font-sans select-none">
+                        <div className="font-mono font-bold text-[#F5F1E8]">{d.fullId}</div>
+                        <div className="text-[#C8A45D]">Subjective MOS: <strong className="text-white">{d.subjectiveMOS.toFixed(2)}</strong></div>
+                        <div className="text-[#9A958D]">Dataset Baseline: {d.baselineMOS.toFixed(2)} MOS</div>
+                        <div className={d.isBelow ? 'text-[#C84A4A] font-bold font-mono' : 'text-[#3FAF7A] font-bold font-mono'}>
+                          Variance: {(d.subjectiveMOS - d.baselineMOS).toFixed(2)} MOS (Z = {d.zScore})
+                        </div>
+                      </div>
+                    );
+                  }}
+                />
+                <ReferenceLine y={baselineMOS} stroke="#4A4742" strokeDasharray="4 4" />
+                <Bar
+                  dataKey="subjectiveMOS"
+                  radius={[3, 3, 0, 0]}
+                  className="cursor-pointer"
+                  onClick={(entry: any) => {
+                    if (entry && entry.fullProfile) {
+                      setSelectedDrawerProfile(entry.fullProfile);
+                    }
+                  }}
+                >
+                  {profileMosChartData.map((entry, index) => (
+                    <Cell key={`cell-${index}`} fill={entry.isBelow ? '#9E2F2F' : '#C8A45D'} />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
           </div>
         </div>
 
-        {/* Recharts Scatter Chart */}
-        <div className="h-80 w-full pt-2">
+        {/* Outlier Profiles Below Baseline */}
+        <div className="p-6 rounded-2xl bg-[#111111] border border-[#252525] space-y-4 flex flex-col justify-between">
+          <div className="space-y-1 border-b border-[#252525] pb-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-[#F5F1E8] flex items-center gap-2">
+                <TrendingDown className="w-4 h-4 text-[#9E2F2F]" />
+                <span>Below Baseline Outliers</span>
+              </h3>
+              <span className="text-[10px] font-mono text-[#C84A4A] bg-[#351416] px-2 py-0.5 rounded border border-[#9E2F2F]/40 font-bold">
+                {profilesBelowBaseline.length} Profiles
+              </span>
+            </div>
+            <p className="text-xs text-[#9A958D]">
+              Profiles rating below dataset mean (3.37 MOS).
+            </p>
+          </div>
+
+          <div className="space-y-2 overflow-y-auto max-h-60 pr-1">
+            {profilesBelowBaseline.map((p) => {
+              const diff = p.subjectiveMOS - baselineMOS;
+              const zScore = (diff / stdDevMOS).toFixed(2);
+
+              return (
+                <div
+                  key={p.id}
+                  onClick={() => setSelectedDrawerProfile(p)}
+                  className="p-3 rounded-xl bg-[#161616] border border-[#252525] hover:border-[#C8A45D]/40 cursor-pointer transition flex items-center justify-between text-xs"
+                >
+                  <div>
+                    <div className="font-mono font-bold text-[#F5F1E8]">{p.pvsId}</div>
+                    <div className="text-[10px] text-[#9A958D]">{p.context} • {p.resolution}</div>
+                  </div>
+
+                  <div className="text-right font-mono">
+                    <div className="font-bold text-[#C84A4A]">{p.subjectiveMOS.toFixed(2)} MOS</div>
+                    <div className="text-[10px] text-[#6F6A63]">Z = {zScore}</div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="p-3 rounded-xl bg-[#161616] border border-[#252525] text-[10px] text-[#9A958D] font-mono">
+            Standard deviation σ = {stdDevMOS.toFixed(2)}. Z-scores ≤ -1.0 indicate significant drops.
+          </div>
+        </div>
+      </div>
+
+      {/* 3. STALLING IMPACT ANALYSIS */}
+      <div className="p-6 sm:p-8 rounded-2xl bg-[#111111] border border-[#252525] space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#252525] pb-4">
+          <div>
+            <h3 className="text-base font-bold text-[#F5F1E8]">
+              Stalling Duration vs. Subjective MOS Rating
+            </h3>
+            <p className="text-xs text-[#9A958D]">
+              Scatter mapping total stall duration (seconds) against subjective MOS. Bubble size represents encoding bitrate.
+            </p>
+          </div>
+          <div className="px-3 py-1 rounded text-xs font-mono font-bold bg-[#351416] text-[#C84A4A] border border-[#9E2F2F]/40">
+            Pearson r = {corrStallSecItem.rValue} (Strong Negative Association)
+          </div>
+        </div>
+
+        <div className="h-64 w-full">
           <ResponsiveContainer width="100%" height="100%">
             <ScatterChart margin={{ top: 20, right: 20, bottom: 20, left: 10 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-              <XAxis
-                type="number"
-                dataKey="stallDuration"
-                name="Stall Duration"
-                unit="s"
-                stroke="#64748b"
-                tick={{ fontSize: 11 }}
-                label={{ value: 'Total Stalling Duration (seconds)', position: 'insideBottom', offset: -10, fill: '#94a3b8', fontSize: 11 }}
-              />
-              <YAxis
-                type="number"
-                dataKey="subjectiveMOS"
-                name="Subjective MOS"
-                domain={[1.0, 5.0]}
-                stroke="#64748b"
-                tick={{ fontSize: 11 }}
-                label={{ value: 'Subjective MOS Rating', angle: -90, position: 'insideLeft', fill: '#94a3b8', fontSize: 11 }}
-              />
+              <CartesianGrid strokeDasharray="3 3" stroke="#252525" opacity={0.6} />
+              <XAxis type="number" dataKey="stallDuration" name="Stall Duration" unit="s" stroke="#6F6A63" tick={{ fontSize: 10 }} />
+              <YAxis type="number" dataKey="subjectiveMOS" name="Subjective MOS" domain={[1.0, 5.0]} stroke="#6F6A63" tick={{ fontSize: 10 }} />
               <ZAxis type="number" dataKey="bitrateKbps" range={[100, 800]} name="Bitrate" />
-              <Tooltip content={<ScatterCustomTooltip />} cursor={{ strokeDasharray: '3 3', stroke: '#6366f1' }} />
-              <ReferenceLine y={3.71} stroke="#6366f1" strokeDasharray="5 5" label={{ value: 'Dataset Baseline (3.71 MOS)', fill: '#818cf8', fontSize: 10 }} />
+              <Tooltip
+                content={({ active, payload }: any) => {
+                  if (active && payload && payload.length) {
+                    const data = payload[0].payload;
+                    return (
+                      <div className="p-3 bg-[#181412] border border-[#252525] rounded-xl shadow-xl text-xs space-y-1 font-sans select-none">
+                        <div className="font-mono font-bold text-[#F5F1E8]">{data.pvsId}</div>
+                        <div className="text-[#C8A45D]">Subjective MOS: <strong className="text-white">{data.subjectiveMOS.toFixed(2)}</strong></div>
+                        <div className="text-[#9A958D]">Stall Duration: {data.stallDuration}s</div>
+                        <div className="text-[#E1C27A]">Bitrate: {data.bitrateKbps} kbps</div>
+                      </div>
+                    );
+                  }
+                  return null;
+                }}
+              />
+              <ReferenceLine y={baselineMOS} stroke="#4A4742" strokeDasharray="4 4" />
               <Scatter name="PVS Profiles" data={scatterData}>
                 {scatterData.map((entry, index) => (
-                  <Cell
-                    key={`cell-${index}`}
-                    fill={
-                      entry.subjectiveMOS < 2.5
-                        ? '#f43f5e'
-                        : entry.subjectiveMOS < 3.5
-                        ? '#f59e0b'
-                        : '#10b981'
-                    }
-                  />
+                  <Cell key={`cell-${index}`} fill={entry.subjectiveMOS < 3.37 ? '#9E2F2F' : '#C8A45D'} />
                 ))}
               </Scatter>
             </ScatterChart>
@@ -277,108 +327,7 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
         </div>
       </div>
 
-      {/* 3. CORRELATION ANALYSIS CARDS */}
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xs font-mono font-bold text-slate-400 tracking-wider uppercase flex items-center gap-2">
-            <Cpu className="w-4 h-4 text-purple-400" />
-            <span>CORRELATION ANALYSIS CARDS (DETERMINISTIC STATISTICAL MODELS)</span>
-          </h2>
-          <span className="text-[10px] font-mono text-purple-400 bg-purple-500/10 px-2 py-0.5 rounded border border-purple-500/20">
-            CALCULATED VALUE
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {correlations.map((c) => (
-            <div key={c.id} className="glass-panel p-5 rounded-2xl border border-slate-800 bg-[#0d1322] space-y-3">
-              <div className="flex items-center justify-between border-b border-slate-800/80 pb-2.5">
-                <span className="font-heading font-bold text-white text-sm">{c.pair}</span>
-                <span
-                  className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded ${
-                    c.direction === 'Negative'
-                      ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
-                      : 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-                  }`}
-                >
-                  r = {c.rValue.toFixed(2)} ({c.direction})
-                </span>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2 text-center font-mono text-xs">
-                <div className="p-2 rounded-xl bg-slate-900 border border-slate-800">
-                  <span className="text-[9px] text-slate-500 block">Pearson r</span>
-                  <span className="font-bold text-white">{c.rValue}</span>
-                </div>
-                <div className="p-2 rounded-xl bg-slate-900 border border-slate-800">
-                  <span className="text-[9px] text-slate-500 block">R² Variance</span>
-                  <span className="font-bold text-indigo-300">{(c.rSquared * 100).toFixed(0)}%</span>
-                </div>
-                <div className="p-2 rounded-xl bg-slate-900 border border-slate-800">
-                  <span className="text-[9px] text-slate-500 block">p-Value</span>
-                  <span className="font-bold text-teal-400">{c.pValueStr}</span>
-                </div>
-              </div>
-
-              <p className="text-slate-300 text-xs leading-relaxed font-sans font-medium bg-slate-950/60 p-3 rounded-xl border border-slate-800/80">
-                “{c.interpretation}”
-              </p>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* 4. BAR CHARTS: CONTEXT & RESOLUTION COMPARISONS */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Context Chart */}
-        <div className="glass-panel p-6 rounded-3xl border border-slate-800 bg-[#0d1322] space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="font-heading font-bold text-white text-sm flex items-center gap-2">
-              <Smartphone className="w-4 h-4 text-indigo-400" />
-              <span>Viewing Context MOS Breakdown</span>
-            </h3>
-            <span className="text-[10px] font-mono text-teal-400">SOURCE VALUE</span>
-          </div>
-
-          <div className="h-60 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={INITIAL_CONTEXTS}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                <XAxis dataKey="context" stroke="#64748b" tick={{ fontSize: 11 }} />
-                <YAxis domain={[0, 5]} stroke="#64748b" tick={{ fontSize: 11 }} />
-                <Tooltip content={<BarCustomTooltip />} />
-                <Bar dataKey="avgMOS" name="Subjective MOS" fill="#6366f1" radius={[6, 6, 0, 0]} />
-                <Bar dataKey="avgIntegratedQoE" name="P.1203 QoE" fill="#a855f7" radius={[6, 6, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        {/* Resolution Chart */}
-        <div className="glass-panel p-6 rounded-3xl border border-slate-800 bg-[#0d1322] space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="font-heading font-bold text-white text-sm flex items-center gap-2">
-              <Film className="w-4 h-4 text-purple-400" />
-              <span>Resolution Tier MOS Breakdown</span>
-            </h3>
-            <span className="text-[10px] font-mono text-teal-400">SOURCE VALUE</span>
-          </div>
-
-          <div className="h-60 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={INITIAL_RESOLUTIONS}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                <XAxis dataKey="resolution" stroke="#64748b" tick={{ fontSize: 11 }} />
-                <YAxis domain={[0, 5]} stroke="#64748b" tick={{ fontSize: 11 }} />
-                <Tooltip content={<BarCustomTooltip />} />
-                <Bar dataKey="avgMOS" name="Subjective MOS" fill="#10b981" radius={[6, 6, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-      </div>
-
-      {/* Investigation Drawer Component */}
+      {/* Profile Investigation Drawer Component */}
       <ProfileInvestigationDrawer
         profile={selectedDrawerProfile}
         onClose={() => setSelectedDrawerProfile(null)}
