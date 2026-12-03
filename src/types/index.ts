@@ -8,7 +8,10 @@ export type PageId =
   | 'insights'
   | 'action-center'
   | 'data-methodology'
-  | 'about';
+  | 'about'
+  | 'content-analysis'
+  | 'streaming-monitor'
+  | 'data-evidence';
 
 export type ViewingContext = 'Mobile' | 'PC';
 export type ProvenanceCategory = 'SOURCE VALUE' | 'CALCULATED VALUE' | 'ANALYTICAL INFERENCE';

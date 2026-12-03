@@ -10,7 +10,9 @@ import {
   FileText,
   Settings,
   Database,
-  Search
+  Search,
+  Film,
+  Activity
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -33,6 +35,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
       category: 'OVERVIEW',
       items: [
         { id: 'command', label: 'Command Center', icon: <LayoutDashboard className="w-4 h-4" /> }
+      ]
+    },
+    {
+      category: 'VIDEO INTELLIGENCE',
+      items: [
+        { id: 'content-analysis', label: 'Content Analysis', icon: <Film className="w-4 h-4" /> },
+        { id: 'streaming-monitor', label: 'Streaming Monitor', icon: <Activity className="w-4 h-4" /> },
+        { id: 'data-evidence', label: 'Data & Evidence', icon: <Database className="w-4 h-4" /> }
       ]
     },
     {

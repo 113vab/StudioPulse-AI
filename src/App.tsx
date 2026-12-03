@@ -17,6 +17,9 @@ import { SmartInsightsPage } from './components/pages/SmartInsightsPage';
 import { ActionCenterPage } from './components/pages/ActionCenterPage';
 import { DataMethodologyPage } from './components/pages/DataMethodologyPage';
 import { AboutProjectPage } from './components/pages/AboutProjectPage';
+import { ContentAnalysisPage } from './components/pages/ContentAnalysisPage';
+import { StreamingMonitorPage } from './components/pages/StreamingMonitorPage';
+import { DataEvidencePage } from './components/pages/DataEvidencePage';
 
 // Common Modals & Widgets
 import { SessionModal } from './components/common/SessionModal';
@@ -124,6 +127,21 @@ export const App: React.FC = () => {
         return {
           title: 'About StudioPulse AI Platform',
           subtitle: 'Platform architecture, standardization scope, and technical design.'
+        };
+      case 'content-analysis':
+        return {
+          title: 'Content Intelligence Engine',
+          subtitle: 'Timestamped transcription, OCR, object/activity findings, scenes, and chapters.'
+        };
+      case 'streaming-monitor':
+        return {
+          title: 'Streaming QoE Monitor',
+          subtitle: 'Source-specific playback instrumentation, buffering detection, and session QoE reports.'
+        };
+      case 'data-evidence':
+        return {
+          title: 'Data & Evidence Persistence Layer',
+          subtitle: 'Repository health, ClickHouse schema status, object storage lifecycle, and evidence graph.'
         };
       default:
         return {
@@ -242,6 +260,12 @@ export const App: React.FC = () => {
               onNavigateToMethodology={() => setActivePage('data-methodology')}
             />
           )}
+
+          {activePage === 'content-analysis' && <ContentAnalysisPage />}
+
+          {activePage === 'streaming-monitor' && <StreamingMonitorPage />}
+
+          {activePage === 'data-evidence' && <DataEvidencePage />}
         </main>
       </div>
 
