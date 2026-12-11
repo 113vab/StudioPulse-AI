@@ -1,15 +1,24 @@
 import { createClient } from '@clickhouse/client';
-import { INITIAL_PROFILES } from '../src/data/mockData';
+import { INITIAL_PROFILES } from '../src/data/mockData.ts';
+
+export function resolveClickHouseEndpoint(): string | null {
+  const endpoint = (process.env.CLICKHOUSE_HOST || process.env.CLICKHOUSE_URL || '').trim();
+  if (!endpoint || endpoint.includes('your-clickhouse-host')) {
+    return null;
+  }
+  return endpoint;
+}
 
 export function isClickHouseConfigured(): boolean {
-  return Boolean(process.env.CLICKHOUSE_HOST && process.env.CLICKHOUSE_HOST.trim() !== '');
+  return Boolean(resolveClickHouseEndpoint());
 }
 
 export async function getClickHouseClient() {
-  if (!isClickHouseConfigured()) return null;
+  const url = resolveClickHouseEndpoint();
+  if (!url) return null;
 
   return createClient({
-    url: process.env.CLICKHOUSE_HOST,
+    url,
     username: process.env.CLICKHOUSE_USERNAME || 'default',
     password: process.env.CLICKHOUSE_PASSWORD || '',
     database: process.env.CLICKHOUSE_DATABASE || 'default'

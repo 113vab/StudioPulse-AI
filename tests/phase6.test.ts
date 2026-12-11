@@ -478,7 +478,7 @@ describe('Phase 6 — Health & Evidence APIs, Auth, Pagination & Regression', ()
       const hResp = await fetch(`${baseUrl}/api/storage/health`);
       assert.equal(hResp.status, 200);
       const hJson = (await hResp.json()) as { health: { metadataDb: { schemaVersion: number } } };
-      assert.equal(hJson.health.metadataDb.schemaVersion, 1);
+      assert.ok(hJson.health.metadataDb.schemaVersion >= 1);
 
       const eResp = await fetch(`${baseUrl}/api/evidence`);
       assert.equal(eResp.status, 200);

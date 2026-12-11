@@ -201,6 +201,14 @@ export class PlaybackSessionStore {
     sessionId: string,
     providedToken: string | undefined
   ): { row: SessionRow; record: PlaybackSessionRecord } {
+    if (!providedToken || providedToken.trim() === '') {
+      throw new ApiError(
+        401,
+        'SESSION_UNAUTHORIZED',
+        'Missing X-Session-Token or Authorization Bearer session token.'
+      );
+    }
+
     const db = this.getDb();
     const row = db.db
       .prepare(
@@ -210,14 +218,6 @@ export class PlaybackSessionStore {
 
     if (!row) {
       throw new ApiError(404, 'SESSION_NOT_FOUND', `Playback session "${sessionId}" was not found.`);
-    }
-
-    if (!providedToken || providedToken.trim() === '') {
-      throw new ApiError(
-        401,
-        'SESSION_UNAUTHORIZED',
-        'Missing X-Session-Token or Authorization Bearer session token.'
-      );
     }
 
     const providedHash = Buffer.from(hashToken(providedToken.trim()));

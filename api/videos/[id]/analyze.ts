@@ -2,6 +2,7 @@ import type { AnalyzeJobOptions } from '../../../src/types/video.ts';
 import { globalJobQueue } from '../../_core/jobs/jobQueue.ts';
 import { scheduleMediaJob } from '../../_core/jobs/mediaWorker.ts';
 import { ApiError, withApiGateway } from '../../_core/security/gateway.ts';
+import { toPublicJobProjection } from '../../_core/security/projections.ts';
 import { globalVideoAssetStore } from '../../_core/storage/videoAssetStore.ts';
 
 const FORBIDDEN_OPTION_KEYS = [
@@ -142,6 +143,7 @@ export default withApiGateway(
       videoId,
       jobType,
       idempotencyKey: ctx.idempotencyKey,
+      correlationId: ctx.requestId,
       options
     });
 
@@ -161,7 +163,7 @@ export default withApiGateway(
     return {
       status: 202,
       body: {
-        job,
+        job: toPublicJobProjection(job),
         deduplicated,
         statusUrl: `/api/jobs/${job.id}`
       }

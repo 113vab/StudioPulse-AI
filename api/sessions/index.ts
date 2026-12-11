@@ -1,6 +1,11 @@
 import type { VideoSourceType } from '../../src/types/video.ts';
 import { globalSessionStore } from '../_core/qoe/sessionStore.ts';
 import { ApiError, withApiGateway } from '../_core/security/gateway.ts';
+import { extractSessionToken } from '../_core/security/httpSecurity.ts';
+import {
+  toPublicSessionSummary,
+  toSanitizedOwnedSession
+} from '../_core/security/projections.ts';
 
 export default withApiGateway(
   {
@@ -8,11 +13,33 @@ export default withApiGateway(
     rateLimitBucket: 'sessions',
     supportsIdempotency: true
   },
-  async (ctx) => {
+  async (ctx, req) => {
     if (ctx.method === 'GET') {
+      if (ctx.query.sessionId !== undefined) {
+        if (Array.isArray(ctx.query.sessionId)) {
+          throw new ApiError(400, 'INVALID_SESSION_ID', 'A valid sessionId parameter is required.');
+        }
+        const rawSessionId = ctx.query.sessionId.trim();
+        if (!/^[A-Za-z0-9_-]{4,64}$/.test(rawSessionId)) {
+          throw new ApiError(400, 'INVALID_SESSION_ID', 'A valid sessionId parameter is required.');
+        }
+        const owned = globalSessionStore.verifySessionAccess(rawSessionId, extractSessionToken(req));
+        return {
+          status: 200,
+          body: {
+            count: 1,
+            limit: 1,
+            offset: 0,
+            sessions: [toSanitizedOwnedSession(owned)]
+          }
+        };
+      }
+
       const limit = Math.max(1, Math.min(200, Number(ctx.query.limit ?? 50) || 50));
       const offset = Math.max(0, Number(ctx.query.offset ?? 0) || 0);
-      const sessions = globalSessionStore.listSessions(limit, offset);
+      const sessions = globalSessionStore
+        .listSessions(limit, offset)
+        .map(toPublicSessionSummary);
       return {
         status: 200,
         body: {
@@ -71,7 +98,7 @@ export default withApiGateway(
     return {
       status: 201,
       body: {
-        session,
+        session: toSanitizedOwnedSession(session),
         sessionToken
       }
     };

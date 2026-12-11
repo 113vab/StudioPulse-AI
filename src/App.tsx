@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import type { PageId, FilterState } from './types';
 import { INITIAL_PROFILES } from './data/mockData';
+import { PlatformProvider, usePlatform } from './context/PlatformContext';
 
 // Layout Components
 import { Sidebar } from './components/layout/Sidebar';
@@ -20,14 +21,19 @@ import { AboutProjectPage } from './components/pages/AboutProjectPage';
 import { ContentAnalysisPage } from './components/pages/ContentAnalysisPage';
 import { StreamingMonitorPage } from './components/pages/StreamingMonitorPage';
 import { DataEvidencePage } from './components/pages/DataEvidencePage';
+import { WorkspacePlatformPage } from './components/pages/WorkspacePlatformPage';
+import { AuthPortalView } from './components/pages/AuthPortalView';
+import { DatasetStudioPage } from './components/pages/DatasetStudioPage';
 
 // Common Modals & Widgets
 import { SessionModal } from './components/common/SessionModal';
 import { ExportModal } from './components/common/ExportModal';
 import { DemoWalkthroughModal } from './components/common/DemoWalkthroughModal';
 
-export const App: React.FC = () => {
+export const AppShell: React.FC = () => {
+  const { user, sessionExpiredBanner } = usePlatform();
   const [activePage, setActivePage] = useState<PageId>('command');
+  const [showAuthPortal, setShowAuthPortal] = useState<boolean>(false);
   const [filters, setFilters] = useState<FilterState>({
     context: 'All',
     resolution: 'All',
@@ -39,32 +45,7 @@ export const App: React.FC = () => {
   const [isSessionModalOpen, setIsSessionModalOpen] = useState(false);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [isDemoWalkthroughOpen, setIsDemoWalkthroughOpen] = useState(false);
-  const [isLiveSimulating, setIsLiveSimulating] = useState<boolean>(true);
-  const [liveToastMessage, setLiveToastMessage] = useState<string | null>(null);
-
-  // Live simulation tick feed
-  useEffect(() => {
-    if (!isLiveSimulating) return;
-
-    const messages = [
-      'ITU-T P.1203 telemetry stream: Profile PVS_05 Heavy Stall verified (22.8s total stall duration).',
-      'Calculated Streaming Quality Health Score updated: 78.4 / 100.',
-      'Dataset Baseline Verified: 3.37 MOS across 12 HAS profiles.',
-      'Mobile context variance check: Mobile stall duration 64.5% higher than PC.'
-    ];
-
-    let idx = 0;
-    const interval = setInterval(() => {
-      setLiveToastMessage(messages[idx % messages.length]);
-      idx++;
-
-      setTimeout(() => {
-        setLiveToastMessage(null);
-      }, 4000);
-    }, 15000);
-
-    return () => clearInterval(interval);
-  }, [isLiveSimulating]);
+  const [isLiveSimulating, setIsLiveSimulating] = useState<boolean>(false);
 
   const resetFilters = () => {
     setFilters({
@@ -143,6 +124,16 @@ export const App: React.FC = () => {
           title: 'Data & Evidence Persistence Layer',
           subtitle: 'Repository health, ClickHouse schema status, object storage lifecycle, and evidence graph.'
         };
+      case 'workspaces':
+        return {
+          title: 'Workspaces, Projects & Team Security',
+          subtitle: 'Multi-tenant personal and shared workspaces, role-based collaboration, invitations & audit logs.'
+        };
+      case 'dataset-studio':
+        return {
+          title: 'Universal Data Intelligence Studio',
+          subtitle: 'CSV, XLSX, JSON & Parquet ingestion, descriptive/inferential stats, regression, clustering & forecasting.'
+        };
       default:
         return {
           title: 'Streaming Quality Intelligence',
@@ -152,6 +143,18 @@ export const App: React.FC = () => {
   };
 
   const pageMeta = getPageMeta(activePage);
+
+  if (showAuthPortal && !user) {
+    return (
+      <AuthPortalView
+        onAuthenticated={() => {
+          setShowAuthPortal(false);
+          setActivePage('workspaces');
+        }}
+        onExploreDemo={() => setShowAuthPortal(false)}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#070707] text-[#F5F1E8] flex flex-col md:flex-row font-sans selection:bg-[#C8A45D] selection:text-[#070707] relative">
@@ -178,12 +181,27 @@ export const App: React.FC = () => {
           onOpenExportModal={() => setIsExportModalOpen(true)}
           onOpenMethodologyModal={() => setActivePage('data-methodology')}
           onOpenDemoWalkthrough={() => setIsDemoWalkthroughOpen(true)}
+          onOpenAuthPortal={() => setShowAuthPortal(true)}
+          onOpenWorkspaces={() => setActivePage('workspaces')}
           title={pageMeta.title}
           subtitle={pageMeta.subtitle}
         />
 
         {/* Dynamic Page Views */}
         <main className="flex-1 p-6 sm:p-8 max-w-7xl w-full mx-auto">
+          {sessionExpiredBanner && !user && (
+            <div className="mb-4 p-3 rounded-xl bg-[#351416] border border-[#C84A4A] text-xs flex flex-wrap items-center justify-between gap-2">
+              <span>{sessionExpiredBanner}</span>
+              <button
+                type="button"
+                onClick={() => setShowAuthPortal(true)}
+                className="px-3 py-1 rounded-lg bg-[#C8A45D] text-[#070707] font-bold"
+              >
+                Sign In
+              </button>
+            </div>
+          )}
+
           {activePage === 'command' && (
             <CommandCenterPage
               profiles={INITIAL_PROFILES}
@@ -266,16 +284,21 @@ export const App: React.FC = () => {
           {activePage === 'streaming-monitor' && <StreamingMonitorPage />}
 
           {activePage === 'data-evidence' && <DataEvidencePage />}
+
+          {activePage === 'dataset-studio' && <DatasetStudioPage />}
+
+          {activePage === 'workspaces' && (
+            user ? (
+              <WorkspacePlatformPage onOpenProjectWorkspace={() => setActivePage('command')} />
+            ) : (
+              <AuthPortalView
+                onAuthenticated={() => setActivePage('workspaces')}
+                onExploreDemo={() => setActivePage('command')}
+              />
+            )
+          )}
         </main>
       </div>
-
-      {/* Simulation Feed Toast Notification */}
-      {liveToastMessage && (
-        <div className="fixed bottom-5 left-5 z-40 p-3.5 rounded-xl border border-[#292929] text-xs font-mono text-[#F5F1E8] shadow-2xl flex items-center gap-3 bg-[#101010]">
-          <span className="w-2 h-2 rounded-full bg-[#C8A45D] animate-ping"></span>
-          <span>{liveToastMessage}</span>
-        </div>
-      )}
 
       {/* Raw Telemetry Inspector Modal */}
       <SessionModal
@@ -299,5 +322,11 @@ export const App: React.FC = () => {
     </div>
   );
 };
+
+export const App: React.FC = () => (
+  <PlatformProvider>
+    <AppShell />
+  </PlatformProvider>
+);
 
 export default App;

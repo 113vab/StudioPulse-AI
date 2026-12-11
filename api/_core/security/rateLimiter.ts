@@ -1,3 +1,8 @@
+import {
+  getGlobalMetadataDb,
+  type SqliteMetadataDatabase
+} from '../db/metadataDb.ts';
+
 export interface RateLimitPolicy {
   bucket: string;
   limit: number;
@@ -12,65 +17,86 @@ export interface RateLimitResult {
   retryAfterSec: number;
 }
 
-interface BucketRecord {
-  timestamps: number[];
-}
-
 export class SlidingWindowRateLimiter {
-  private readonly store = new Map<string, BucketRecord>();
+  private readonly dbOverride?: SqliteMetadataDatabase;
   private opsCount = 0;
 
-  check(key: string, policy: RateLimitPolicy, nowMs = Date.now()): RateLimitResult {
-    const storeKey = `${policy.bucket}:${key}`;
-    const windowStart = nowMs - policy.windowMs;
-    const record = this.store.get(storeKey) ?? { timestamps: [] };
-
-    // Prune timestamps outside the current sliding window
-    const active = record.timestamps.filter((ts) => ts > windowStart);
-
-    const allowed = active.length < policy.limit;
-    if (allowed) {
-      active.push(nowMs);
-    }
-
-    if (active.length > 0) {
-      this.store.set(storeKey, { timestamps: active });
-    } else {
-      this.store.delete(storeKey);
-    }
-
-    this.opsCount++;
-    if (this.opsCount % 250 === 0) {
-      this.cleanup(nowMs, policy.windowMs);
-    }
-
-    const oldest = active[0] ?? nowMs;
-    const resetAtMs = oldest + policy.windowMs;
-    const retryAfterSec = allowed ? 0 : Math.max(1, Math.ceil((resetAtMs - nowMs) / 1000));
-
-    return {
-      allowed,
-      limit: policy.limit,
-      remaining: Math.max(0, policy.limit - active.length),
-      resetAtEpochSec: Math.ceil(resetAtMs / 1000),
-      retryAfterSec
-    };
+  constructor(db?: SqliteMetadataDatabase) {
+    this.dbOverride = db;
   }
 
-  cleanup(nowMs = Date.now(), maxAgeMs = 15 * 60 * 1000): void {
-    const cutoff = nowMs - maxAgeMs;
-    for (const [k, rec] of this.store.entries()) {
-      const remaining = rec.timestamps.filter((ts) => ts > cutoff);
-      if (remaining.length === 0) {
-        this.store.delete(k);
-      } else if (remaining.length !== rec.timestamps.length) {
-        this.store.set(k, { timestamps: remaining });
+  private getDb(): SqliteMetadataDatabase {
+    return this.dbOverride ?? getGlobalMetadataDb();
+  }
+
+  check(key: string, policy: RateLimitPolicy, nowMs = Date.now()): RateLimitResult {
+    const db = this.getDb();
+    const windowStart = nowMs - policy.windowMs;
+
+    return db.runTransaction(() => {
+      db.db
+        .prepare(
+          'DELETE FROM rate_limit_events WHERE bucket = ? AND client_key = ? AND timestamp_ms <= ?'
+        )
+        .run(policy.bucket, key, windowStart);
+
+      const activeRows = db.db
+        .prepare(
+          `SELECT timestamp_ms
+           FROM rate_limit_events
+           WHERE bucket = ? AND client_key = ? AND timestamp_ms > ?
+           ORDER BY timestamp_ms ASC`
+        )
+        .all(policy.bucket, key, windowStart) as Array<{ timestamp_ms: number }>;
+
+      const allowed = activeRows.length < policy.limit;
+      if (allowed) {
+        db.db
+          .prepare(
+            `INSERT INTO rate_limit_events (bucket, client_key, timestamp_ms, expires_at_ms)
+             VALUES (?, ?, ?, ?)`
+          )
+          .run(policy.bucket, key, nowMs, nowMs + policy.windowMs);
       }
-    }
+
+      this.opsCount++;
+      if (this.opsCount % 250 === 0) {
+        db.db
+          .prepare('DELETE FROM rate_limit_events WHERE expires_at_ms <= ?')
+          .run(nowMs);
+      }
+
+      const activeCount = allowed ? activeRows.length + 1 : activeRows.length;
+      const oldest = activeRows[0]?.timestamp_ms ?? nowMs;
+      const resetAtMs = oldest + policy.windowMs;
+      const retryAfterSec = allowed ? 0 : Math.max(1, Math.ceil((resetAtMs - nowMs) / 1000));
+
+      return {
+        allowed,
+        limit: policy.limit,
+        remaining: Math.max(0, policy.limit - activeCount),
+        resetAtEpochSec: Math.ceil(resetAtMs / 1000),
+        retryAfterSec
+      };
+    });
+  }
+
+  cleanup(nowMs = Date.now(), maxAgeMs = 15 * 60 * 1000): number {
+    const db = this.getDb();
+    const cutoff = nowMs - maxAgeMs;
+    return db.runTransaction(() => {
+      const res = db.db
+        .prepare('DELETE FROM rate_limit_events WHERE expires_at_ms <= ? OR timestamp_ms <= ?')
+        .run(nowMs, cutoff);
+      return Number(res.changes || 0);
+    });
   }
 
   clear(): void {
-    this.store.clear();
+    const db = this.getDb();
+    db.runTransaction(() => {
+      db.db.prepare('DELETE FROM rate_limit_events').run();
+    });
   }
 }
 

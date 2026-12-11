@@ -7,15 +7,19 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b && tsc -p tsconfig.api.json",
-    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "test": "node --experimental-strip-types --test --test-concurrency=4 tests/*.test.ts",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "start": "node --experimental-strip-types api/_server/productionServer.ts",
+    "migrate": "node --experimental-strip-types api/_core/db/migrateCli.ts"
   },
   "dependencies": {
     "@clickhouse/client": "^1.23.1",
     "@google/generative-ai": "^0.24.1",
+    "@types/pg": "^8.23.1",
     "clsx": "^2.1.1",
     "lucide-react": "^1.43.0",
+    "pg": "^8.23.1",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "recharts": "^3.10.1",

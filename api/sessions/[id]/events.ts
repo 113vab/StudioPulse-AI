@@ -1,21 +1,7 @@
-import type { VercelRequest } from '@vercel/node';
 import { globalSessionStore } from '../../_core/qoe/sessionStore.ts';
 import { ApiError, withApiGateway } from '../../_core/security/gateway.ts';
-
-function extractSessionToken(req: VercelRequest): string | undefined {
-  const tokenHeader = req.headers?.['x-session-token'];
-  if (typeof tokenHeader === 'string' && tokenHeader.trim()) {
-    return tokenHeader.trim();
-  }
-  if (Array.isArray(tokenHeader) && tokenHeader[0]) {
-    return tokenHeader[0].trim();
-  }
-  const auth = req.headers?.authorization;
-  if (typeof auth === 'string' && auth.startsWith('Bearer ')) {
-    return auth.slice(7).trim();
-  }
-  return undefined;
-}
+import { extractSessionToken } from '../../_core/security/httpSecurity.ts';
+import { toSanitizedOwnedSession } from '../../_core/security/projections.ts';
 
 const DISALLOWED_SUMMARY_KEYS = ['metrics', 'summary', 'qoeScore', 'rebufferRatio', 'mos'];
 
@@ -57,7 +43,10 @@ export default withApiGateway(
 
     return {
       status: 200,
-      body: result
+      body: {
+        ...result,
+        session: toSanitizedOwnedSession(result.session)
+      }
     };
   }
 );

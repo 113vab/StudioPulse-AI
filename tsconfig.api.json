@@ -20,6 +20,7 @@
   },
   "include": [
     "api/**/*.ts",
+    "worker/**/*.ts",
     "src/types/**/*.ts",
     "src/data/mockData.ts"
   ]

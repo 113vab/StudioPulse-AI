@@ -1,6 +1,7 @@
 import type { VideoSourceType } from '../../src/types/video.ts';
 import { inspectExternalVideoUrl } from '../_core/connectors/inspector.ts';
 import { ApiError, withApiGateway } from '../_core/security/gateway.ts';
+import { toPublicVideoAsset } from '../_core/security/projections.ts';
 import { globalVideoAssetStore } from '../_core/storage/videoAssetStore.ts';
 
 const URL_SOURCE_TYPES = new Set<VideoSourceType>([
@@ -22,7 +23,7 @@ export default withApiGateway(
     if (ctx.method === 'GET') {
       const limit = Math.max(1, Math.min(200, Number(ctx.query.limit ?? 50) || 50));
       const offset = Math.max(0, Number(ctx.query.offset ?? 0) || 0);
-      const assets = globalVideoAssetStore.list(limit, offset);
+      const assets = globalVideoAssetStore.list(limit, offset).map(toPublicVideoAsset);
       return {
         status: 200,
         body: {
@@ -78,7 +79,7 @@ export default withApiGateway(
     return {
       status: 201,
       body: {
-        video
+        video: toPublicVideoAsset(video)
       }
     };
   }

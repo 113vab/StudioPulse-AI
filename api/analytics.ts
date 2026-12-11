@@ -1,11 +1,20 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { queryClickHouseAnalytics } from './_clickhouse';
+import { queryClickHouseAnalytics } from './_clickhouse.ts';
+import {
+  applyLegacyRoutePrelude,
+  recordLegacyRouteSuccess,
+  sendSanitizedLegacyError
+} from './_core/security/httpSecurity.ts';
 
-export default async function handler(_req: VercelRequest, res: VercelResponse) {
+export default async function handler(req: VercelRequest, res: VercelResponse) {
+  const prelude = applyLegacyRoutePrelude(req, res, ['GET']);
+  if (prelude.handled) return;
+
   try {
     const result = await queryClickHouseAnalytics();
+    recordLegacyRouteSuccess(req, prelude, 200);
     return res.status(200).json(result);
-  } catch (error: any) {
-    return res.status(500).json({ error: error.message || 'Internal Server Error' });
+  } catch (error: unknown) {
+    return sendSanitizedLegacyError(req, res, prelude, error);
   }
 }

@@ -1,8 +1,11 @@
+import crypto from 'node:crypto';
 import type { VercelRequest } from '@vercel/node';
 import type { VideoInspectionResult } from '../../src/types/video.ts';
 import { getRuntimeCapabilitiesSnapshot } from '../_core/capabilities.ts';
 import { localUploadConnector } from '../_core/connectors/definitions.ts';
 import { ApiError, withApiGateway } from '../_core/security/gateway.ts';
+import { extractSessionToken } from '../_core/security/httpSecurity.ts';
+import { toPublicVideoAsset } from '../_core/security/projections.ts';
 import {
   computeRequestFingerprint,
   globalIdempotencyStore,
@@ -176,79 +179,103 @@ export default withApiGateway(
       maxUploadBytes: maxBytes
     });
 
-    const idemScope = `POST:/api/videos/upload:${ctx.clientIp}`;
+    const authMaterial =
+      extractSessionToken(req) ||
+      headerValue(req, 'x-admin-token')?.trim() ||
+      headerValue(req, 'x-studiopulse-token')?.trim() ||
+      '';
+    const authDiscriminator = authMaterial
+      ? crypto.createHash('sha256').update(authMaterial).digest('hex').slice(0, 16)
+      : 'anon';
+    const idemScope = `POST:/api/videos/upload:${ctx.clientIp}:${authDiscriminator}`;
     const idemHash = computeRequestFingerprint('POST', '/api/videos/upload', {
       sha256: validated.sha256,
       sanitizedFilename: validated.sanitizedFilename,
       sizeBytes: validated.sizeBytes
     });
 
+    let acquiredUploadIdem = false;
     if (keyCheck.key) {
-      const lookup = globalIdempotencyStore.lookup(idemScope, keyCheck.key, idemHash);
-      if (lookup.state === 'conflict') {
+      const acquired = globalIdempotencyStore.acquire(idemScope, keyCheck.key, idemHash);
+      if (acquired.state === 'in_flight') {
+        throw new ApiError(
+          409,
+          'IDEMPOTENCY_IN_FLIGHT',
+          'A request with this Idempotency-Key is currently being processed.'
+        );
+      }
+      if (acquired.state === 'conflict') {
         throw new ApiError(
           409,
           'IDEMPOTENCY_KEY_CONFLICT',
           'Idempotency-Key was already used with a different uploaded file.'
         );
       }
-      if (lookup.state === 'hit') {
+      if (acquired.state === 'hit') {
         res.setHeader('X-Idempotency-Replayed', 'true');
         return {
-          status: lookup.record.status,
-          body: lookup.record.body
+          status: acquired.record.status,
+          body: acquired.record.body
         };
       }
+      acquiredUploadIdem = true;
     }
 
-    const uploadInfo = await stageValidatedUpload(validated);
+    try {
+      const uploadInfo = await stageValidatedUpload(validated);
 
-    const snapshot = await getRuntimeCapabilitiesSnapshot();
-    const runtimeStatus = localUploadConnector.getRuntimeStatus(snapshot);
+      const snapshot = await getRuntimeCapabilitiesSnapshot();
+      const runtimeStatus = localUploadConnector.getRuntimeStatus(snapshot);
 
-    const inspection: VideoInspectionResult = {
-      inspectedAt: new Date().toISOString(),
-      sourceType: 'local_upload',
-      availability: 'partial',
-      accessible: true,
-      authRequired: false,
-      drmProtected: false,
-      metadata: {
-        title: uploadInfo.sanitizedFilename,
-        mimeType: uploadInfo.detectedMimeType,
-        fileSizeBytes: uploadInfo.sizeBytes,
-        sourceMetadataMethod: 'client_upload'
-      },
-      capabilities: localUploadConnector.descriptor,
-      runtimeStatus,
-      limitations: localUploadConnector.descriptor.knownLimitations,
-      warnings: [
-        'Upload signature, MIME, extension, and size verified server-side. Client-provided duration/codec/resolution hints are not trusted; container probing requires Phase 3 FFprobe.'
-      ],
-      unavailableReasons: [],
-      mediaProcessingStatus: {
-        phase: 'not_started',
-        ffprobeAvailable: snapshot.mediaProcessing.ffprobeAvailable,
-        ffmpegAvailable: snapshot.mediaProcessing.ffmpegAvailable,
-        message:
-          'Upload validated and staged. FFprobe/FFmpeg media processing starts in Phase 3.'
+      const inspection: VideoInspectionResult = {
+        inspectedAt: new Date().toISOString(),
+        sourceType: 'local_upload',
+        availability: 'partial',
+        accessible: true,
+        authRequired: false,
+        drmProtected: false,
+        metadata: {
+          title: uploadInfo.sanitizedFilename,
+          mimeType: uploadInfo.detectedMimeType,
+          fileSizeBytes: uploadInfo.sizeBytes,
+          sourceMetadataMethod: 'client_upload'
+        },
+        capabilities: localUploadConnector.descriptor,
+        runtimeStatus,
+        limitations: localUploadConnector.descriptor.knownLimitations,
+        warnings: [
+          'Upload signature, MIME, extension, and size verified server-side. Client-provided duration/codec/resolution hints are not trusted; container probing requires Phase 3 FFprobe.'
+        ],
+        unavailableReasons: [],
+        mediaProcessingStatus: {
+          phase: 'not_started',
+          ffprobeAvailable: snapshot.mediaProcessing.ffprobeAvailable,
+          ffmpegAvailable: snapshot.mediaProcessing.ffmpegAvailable,
+          message:
+            'Upload validated and staged. FFprobe/FFmpeg media processing starts in Phase 3.'
+        }
+      };
+
+      const video = globalVideoAssetStore.createFromUpload({
+        uploadInfo,
+        inspection,
+        userConsent: true
+      });
+
+      const responseBody = { video: toPublicVideoAsset(video) };
+      if (keyCheck.key && acquiredUploadIdem) {
+        globalIdempotencyStore.complete(idemScope, keyCheck.key, idemHash, 201, responseBody);
       }
-    };
 
-    const video = globalVideoAssetStore.createFromUpload({
-      uploadInfo,
-      inspection,
-      userConsent: true
-    });
-
-    const responseBody = { video };
-    if (keyCheck.key) {
-      globalIdempotencyStore.complete(idemScope, keyCheck.key, idemHash, 201, responseBody);
+      return {
+        status: 201,
+        body: responseBody
+      };
+    } catch (err) {
+      if (keyCheck.key && acquiredUploadIdem) {
+        globalIdempotencyStore.abort(idemScope, keyCheck.key);
+      }
+      throw err;
     }
-
-    return {
-      status: 201,
-      body: responseBody
-    };
   }
 );

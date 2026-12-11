@@ -1,4 +1,5 @@
 import { ApiError, withApiGateway } from '../_core/security/gateway.ts';
+import { toPublicVideoAsset } from '../_core/security/projections.ts';
 import { globalVideoAssetStore } from '../_core/storage/videoAssetStore.ts';
 
 export default withApiGateway(
@@ -22,7 +23,7 @@ export default withApiGateway(
     return {
       status: 200,
       body: {
-        video
+        video: toPublicVideoAsset(video)
       }
     };
   }

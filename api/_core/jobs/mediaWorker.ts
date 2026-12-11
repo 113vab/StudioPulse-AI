@@ -13,6 +13,7 @@ import { validateOutboundUrl, type DnsResolver } from '../security/urlValidator.
 import { globalObjectStorage, type ObjectStorageProvider } from '../storage/objectStorage.ts';
 import { globalVideoAssetStore, type VideoAssetStore } from '../storage/videoAssetStore.ts';
 import { globalJobQueue, type JobQueue } from './jobQueue.ts';
+import { globalLogger, globalObservability } from '../observability/logger.ts';
 
 import {
   runContentIntelligencePipeline,
@@ -122,6 +123,7 @@ export async function executeMediaIngestionJob(
   jobId: string,
   deps: WorkerDependencies = {}
 ): Promise<AnalysisJobRecord | undefined> {
+  const startedMs = performance.now();
   const queue = deps.jobQueue ?? globalJobQueue;
   const assets = deps.assetStore ?? globalVideoAssetStore;
   const storage = deps.storage ?? globalObjectStorage;
@@ -129,14 +131,32 @@ export async function executeMediaIngestionJob(
   const job = queue.markProcessing(jobId, 'validating_asset');
   if (!job) return undefined;
 
+  globalObservability.recordJobStarted();
+  globalLogger.info('worker.job.started', {
+    correlationId: job.correlationId,
+    jobId: job.id,
+    videoId: job.videoId,
+    details: { jobType: job.jobType, attempt: job.attempts, maxAttempts: job.maxAttempts }
+  });
+
   const asset = assets.getById(job.videoId);
   if (!asset) {
-    return queue.failJob(jobId, {
+    const missing = queue.failJob(jobId, {
       code: 'VIDEO_NOT_FOUND',
       message: `Video asset "${job.videoId}" does not exist.`,
       retryable: false,
       stage: 'validating_asset'
     });
+    const durationMs = performance.now() - startedMs;
+    globalObservability.recordJobFinished({ status: 'failed', durationMs });
+    globalLogger.error('worker.job.failed', {
+      correlationId: job.correlationId,
+      jobId: job.id,
+      videoId: job.videoId,
+      durationMs,
+      errorCode: 'VIDEO_NOT_FOUND'
+    });
+    return missing;
   }
 
   asset.latestJobId = job.id;
@@ -147,12 +167,22 @@ export async function executeMediaIngestionJob(
   if (asset.inspection.drmProtected) {
     asset.status = 'restricted';
     assets.update(asset);
-    return queue.failJob(jobId, {
+    const drmFail = queue.failJob(jobId, {
       code: 'DRM_PROTECTED_SOURCE',
       message: 'DRM-protected streams cannot be ingested or processed.',
       retryable: false,
       stage: 'validating_asset'
     });
+    const durationMs = performance.now() - startedMs;
+    globalObservability.recordJobFinished({ status: 'failed', durationMs });
+    globalLogger.warn('worker.job.failed', {
+      correlationId: job.correlationId,
+      jobId: job.id,
+      videoId: job.videoId,
+      durationMs,
+      errorCode: 'DRM_PROTECTED_SOURCE'
+    });
+    return drmFail;
   }
 
   // Non-downloadable third-party embed sources (YouTube, Vimeo, Twitch)
@@ -199,16 +229,36 @@ export async function executeMediaIngestionJob(
           analysisStore: deps.analysisStore ?? globalContentAnalysisStore
         }
       });
-      return queue.completeJob(
+      const finished = queue.completeJob(
         jobId,
         'degraded',
         summary,
         contentResult.limitations,
         contentResult
       );
+      const durationMs = performance.now() - startedMs;
+      globalObservability.recordJobFinished({ status: 'degraded', durationMs });
+      globalLogger.info('worker.job.finished', {
+        correlationId: job.correlationId,
+        jobId: job.id,
+        videoId: job.videoId,
+        durationMs,
+        details: { jobType: job.jobType, status: 'degraded', sourceType: asset.sourceType }
+      });
+      return finished;
     }
 
-    return queue.completeJob(jobId, 'degraded', summary, summary.limitations);
+    const finished = queue.completeJob(jobId, 'degraded', summary, summary.limitations);
+    const durationMs = performance.now() - startedMs;
+    globalObservability.recordJobFinished({ status: 'degraded', durationMs });
+    globalLogger.info('worker.job.finished', {
+      correlationId: job.correlationId,
+      jobId: job.id,
+      videoId: job.videoId,
+      durationMs,
+      details: { jobType: job.jobType, status: 'degraded', sourceType: asset.sourceType }
+    });
+    return finished;
   }
 
   let tempCleanupDir: string | null = null;
@@ -359,13 +409,23 @@ export async function executeMediaIngestionJob(
       asset.updatedAt = new Date().toISOString();
       assets.update(asset);
 
-      return queue.completeJob(
+      const finished = queue.completeJob(
         jobId,
         finalStatus,
         summary,
         contentResult.limitations,
         contentResult
       );
+      const durationMs = performance.now() - startedMs;
+      globalObservability.recordJobFinished({ status: finalStatus, durationMs });
+      globalLogger.info('worker.job.finished', {
+        correlationId: job.correlationId,
+        jobId: job.id,
+        videoId: job.videoId,
+        durationMs,
+        details: { jobType: job.jobType, status: finalStatus, sourceType: asset.sourceType }
+      });
+      return finished;
     }
 
     const finalStatus = isIngestionCompleted ? 'completed' : 'degraded';
@@ -382,7 +442,17 @@ export async function executeMediaIngestionJob(
     asset.updatedAt = new Date().toISOString();
     assets.update(asset);
 
-    return queue.completeJob(jobId, finalStatus, summary, summary.limitations);
+    const finished = queue.completeJob(jobId, finalStatus, summary, summary.limitations);
+    const durationMs = performance.now() - startedMs;
+    globalObservability.recordJobFinished({ status: finalStatus, durationMs });
+    globalLogger.info('worker.job.finished', {
+      correlationId: job.correlationId,
+      jobId: job.id,
+      videoId: job.videoId,
+      durationMs,
+      details: { jobType: job.jobType, status: finalStatus, sourceType: asset.sourceType }
+    });
+    return finished;
   } catch (err) {
     const procErr =
       err instanceof MediaProcessingError
@@ -411,9 +481,27 @@ export async function executeMediaIngestionJob(
       stage: procErr.stage
     });
 
+    const durationMs = performance.now() - startedMs;
+    globalObservability.recordJobFinished({ status: 'failed', durationMs });
+    globalLogger.error('worker.job.failed', {
+      correlationId: job.correlationId,
+      jobId: job.id,
+      videoId: job.videoId,
+      durationMs,
+      errorCode: procErr.code,
+      details: { stage: procErr.stage, message: procErr.message, retryable: procErr.retryable }
+    });
+
     if (procErr.retryable && failed && failed.attempts < failed.maxAttempts) {
       const retried = queue.retryJob(jobId);
       if (retried) {
+        globalObservability.recordJobRetry();
+        globalLogger.warn('worker.job.retry_scheduled', {
+          correlationId: job.correlationId,
+          jobId: job.id,
+          videoId: job.videoId,
+          details: { nextAttempt: retried.attempts + 1, maxAttempts: retried.maxAttempts }
+        });
         scheduleMediaJob(jobId, deps);
       }
     }

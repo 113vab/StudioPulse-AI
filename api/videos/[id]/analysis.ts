@@ -1,5 +1,10 @@
 import { globalJobQueue } from '../../_core/jobs/jobQueue.ts';
 import { ApiError, withApiGateway } from '../../_core/security/gateway.ts';
+import {
+  toPublicContentAnalysis,
+  toPublicJobProjection,
+  toPublicVideoAsset
+} from '../../_core/security/projections.ts';
 import { globalContentAnalysisStore } from '../../_core/storage/contentAnalysisStore.ts';
 import { globalVideoAssetStore } from '../../_core/storage/videoAssetStore.ts';
 
@@ -33,10 +38,10 @@ export default withApiGateway(
       status: 200,
       body: {
         videoId,
-        video,
+        video: toPublicVideoAsset(video),
         status: analysis ? analysis.status : latestJob ? latestJob.status : 'not_analyzed',
-        latestJob,
-        analysis
+        latestJob: latestJob ? toPublicJobProjection(latestJob) : null,
+        analysis: analysis ? toPublicContentAnalysis(analysis) : null
       }
     };
   }

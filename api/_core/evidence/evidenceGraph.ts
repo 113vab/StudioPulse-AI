@@ -226,7 +226,7 @@ export class EvidenceGraphStore {
         scopeId,
         evidenceType: 'extracted_artifact',
         sourceRefId: art.id,
-        label: `${art.kind} (${art.storageKey})`,
+        label: `${art.kind} (${art.id})`,
         timestampSec: art.timestampSec,
         provenance: 'OBSERVED_EVIDENCE',
         createdAt: art.createdAt

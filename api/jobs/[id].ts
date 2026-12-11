@@ -1,5 +1,6 @@
 import { globalJobQueue } from '../_core/jobs/jobQueue.ts';
 import { ApiError, withApiGateway } from '../_core/security/gateway.ts';
+import { toPublicJobProjection } from '../_core/security/projections.ts';
 
 export default withApiGateway(
   {
@@ -22,7 +23,7 @@ export default withApiGateway(
     return {
       status: 200,
       body: {
-        job
+        job: toPublicJobProjection(job)
       }
     };
   }

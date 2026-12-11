@@ -116,10 +116,28 @@ export interface MetadataDbHealth {
   };
 }
 
+export interface PostgresPersistenceHealth {
+  configured: boolean;
+  connected: boolean;
+  latencyMs?: number;
+  serverVersion?: string;
+  schemaVersion: number;
+  sslEnabled: boolean;
+  rlsEnforcedForRole?: boolean;
+  pool: {
+    totalCount: number;
+    idleCount: number;
+    waitingCount: number;
+    maxConnections: number;
+  };
+  error?: string;
+}
+
 export interface PersistenceHealthReport {
   checkedAt: string;
   overallStatus: 'healthy' | 'local_durable_only' | 'degraded';
   metadataDb: MetadataDbHealth;
+  postgres?: PostgresPersistenceHealth;
   clickhouse: ClickHousePersistenceHealth;
   objectStorage: StorageProviderHealth;
   warnings: string[];

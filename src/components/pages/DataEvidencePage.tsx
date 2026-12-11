@@ -165,6 +165,14 @@ export const DataEvidencePage: React.FC = () => {
           `Retention prune scanned objects: deleted ${data.deletedCount} expired object(s), freed ${formatBytes(data.freedBytes)}.`
         );
         await handleRefresh();
+      } else {
+        const errData = (await res.json().catch(() => null)) as {
+          error?: { message?: string };
+        } | null;
+        setActionMessage(
+          errData?.error?.message ||
+            `Retention prune requires admin authorization (HTTP ${res.status}).`
+        );
       }
     } catch {
       setActionMessage('Failed to execute retention prune.');

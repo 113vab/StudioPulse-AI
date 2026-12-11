@@ -1,6 +1,22 @@
 import crypto from 'node:crypto';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import {
+  globalLogger,
+  globalObservability,
+  redactPathsAndSecretsInString,
+  redactValue,
+  resolveCorrelationId
+} from '../observability/logger.ts';
+import {
+  applySecurityAndCorsHeaders,
+  extractClientIp,
+  extractSessionToken,
+  getHeader,
+  handlePreflightIfOptions
+} from './httpSecurity.ts';
+
+export { extractClientIp };
+import {
   DEFAULT_RATE_POLICIES,
   globalRateLimiter,
   type RateLimitPolicy
@@ -31,6 +47,7 @@ export interface ApiGatewayOptions {
   supportsIdempotency?: boolean;
   requireAuthIfConfigured?: boolean;
   requireConsent?: boolean;
+  allowCredentials?: boolean;
   parseJsonBody?: boolean;
   maxBodyBytes?: number;
 }
@@ -43,24 +60,6 @@ export interface GatewayContext {
   body: Record<string, unknown>;
   query: Record<string, string | string[] | undefined>;
   idempotencyKey?: string;
-}
-
-function getHeader(req: VercelRequest, name: string): string | undefined {
-  const lower = name.toLowerCase();
-  const value = req.headers?.[lower] ?? req.headers?.[name];
-  if (Array.isArray(value)) return value[0];
-  return typeof value === 'string' ? value : undefined;
-}
-
-export function extractClientIp(req: VercelRequest): string {
-  const forwarded = getHeader(req, 'x-forwarded-for');
-  if (forwarded) {
-    const first = forwarded.split(',')[0]?.trim();
-    if (first) return first;
-  }
-  const realIp = getHeader(req, 'x-real-ip');
-  if (realIp) return realIp.trim();
-  return req.socket?.remoteAddress || '127.0.0.1';
 }
 
 function assertAuthorizedIfConfigured(req: VercelRequest): void {
@@ -83,6 +82,39 @@ function assertAuthorizedIfConfigured(req: VercelRequest): void {
     !crypto.timingSafeEqual(expectedBuf, providedBuf)
   ) {
     throw new ApiError(403, 'FORBIDDEN', 'Invalid authorization token.');
+  }
+}
+
+export function assertAdminAuthorized(req: VercelRequest): void {
+  const authHeader = getHeader(req, 'authorization') || '';
+  const adminHeader = getHeader(req, 'x-admin-token') || '';
+  const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const provided = adminHeader.trim() || bearer;
+
+  if (!provided) {
+    throw new ApiError(
+      401,
+      'ADMIN_UNAUTHORIZED',
+      'Admin credentials are required for destructive maintenance operations (X-Admin-Token or Authorization Bearer).'
+    );
+  }
+
+  const configuredAdminToken = process.env.STUDIOPULSE_ADMIN_TOKEN?.trim();
+  if (!configuredAdminToken) {
+    throw new ApiError(
+      403,
+      'ADMIN_FORBIDDEN',
+      'Admin maintenance is disabled because STUDIOPULSE_ADMIN_TOKEN is not configured.'
+    );
+  }
+
+  const expectedBuf = Buffer.from(configuredAdminToken);
+  const providedBuf = Buffer.from(provided);
+  if (
+    expectedBuf.length !== providedBuf.length ||
+    !crypto.timingSafeEqual(expectedBuf, providedBuf)
+  ) {
+    throw new ApiError(403, 'ADMIN_FORBIDDEN', 'Invalid admin authorization token.');
   }
 }
 
@@ -115,10 +147,14 @@ function normalizeBody(rawBody: unknown, maxBytes: number): Record<string, unkno
   throw new ApiError(400, 'INVALID_BODY', 'Request body must be a JSON object.');
 }
 
-function setSecurityHeaders(res: VercelResponse, requestId: string): void {
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Cache-Control', 'no-store');
-  res.setHeader('X-Request-Id', requestId);
+function setSecurityHeaders(
+  req: VercelRequest,
+  res: VercelResponse,
+  requestId: string,
+  allowedMethods: string[],
+  allowCredentials?: boolean
+): void {
+  applySecurityAndCorsHeaders(req, res, requestId, allowedMethods, { allowCredentials });
 }
 
 export function withApiGateway(
@@ -127,18 +163,72 @@ export function withApiGateway(
     ctx: GatewayContext,
     req: VercelRequest,
     res: VercelResponse
-  ) => Promise<{ status?: number; body: unknown }>
+  ) => Promise<{
+    status?: number;
+    body: unknown;
+    rawDownload?: { content: Buffer | string; contentType: string; filename?: string };
+  }>
 ) {
   return async function gatewayHandler(req: VercelRequest, res: VercelResponse) {
-    const requestId = crypto.randomUUID();
-    setSecurityHeaders(res, requestId);
+    const startedMs = performance.now();
+    const incomingCorrelation =
+      getHeader(req, 'x-request-id') ?? getHeader(req, 'x-correlation-id');
+    const requestId = resolveCorrelationId(incomingCorrelation);
 
     const method = (req.method || 'GET').toUpperCase();
     const path = (req.url || '/api').split('?')[0];
     const clientIp = extractClientIp(req);
 
+    if (
+      handlePreflightIfOptions(req, res, requestId, options.methods, {
+        allowCredentials: options.allowCredentials
+      })
+    ) {
+      return;
+    }
+
+    setSecurityHeaders(req, res, requestId, options.methods, options.allowCredentials);
+
+    const finishWithTelemetry = (status: number, errorCode?: string, details?: Record<string, unknown>) => {
+      const durationMs = performance.now() - startedMs;
+      globalObservability.recordHttpRequest({ status, durationMs });
+      if (status >= 500) {
+        globalLogger.error('http.request.error', {
+          requestId,
+          correlationId: requestId,
+          method,
+          path,
+          status,
+          durationMs,
+          errorCode,
+          details
+        });
+      } else if (status >= 400) {
+        globalLogger.warn('http.request.rejected', {
+          requestId,
+          correlationId: requestId,
+          method,
+          path,
+          status,
+          durationMs,
+          errorCode,
+          details
+        });
+      } else {
+        globalLogger.info('http.request.completed', {
+          requestId,
+          correlationId: requestId,
+          method,
+          path,
+          status,
+          durationMs
+        });
+      }
+    };
+
     if (!options.methods.includes(method as ApiGatewayOptions['methods'][number])) {
       res.setHeader('Allow', options.methods.join(', '));
+      finishWithTelemetry(405, 'METHOD_NOT_ALLOWED');
       return res.status(405).json({
         error: {
           code: 'METHOD_NOT_ALLOWED',
@@ -161,6 +251,7 @@ export function withApiGateway(
         res.setHeader('X-RateLimit-Reset', String(limitResult.resetAtEpochSec));
         if (!limitResult.allowed) {
           res.setHeader('Retry-After', String(limitResult.retryAfterSec));
+          finishWithTelemetry(429, 'RATE_LIMIT_EXCEEDED', { bucket: policy.bucket });
           return res.status(429).json({
             error: {
               code: 'RATE_LIMIT_EXCEEDED',
@@ -204,36 +295,46 @@ export function withApiGateway(
         }
 
         if (keyCheck.key) {
-          idempotencyKey = keyCheck.key;
-          idempotencyScope = `${method}:${path}:${clientIp}`;
-          idempotencyHash = computeRequestFingerprint(method, path, body);
+          const authMaterial =
+            extractSessionToken(req) ||
+            getHeader(req, 'x-admin-token')?.trim() ||
+            getHeader(req, 'x-studiopulse-token')?.trim() ||
+            '';
+          const authDiscriminator = authMaterial
+            ? crypto.createHash('sha256').update(authMaterial).digest('hex').slice(0, 16)
+            : 'anon';
+          const candidateScope = `${method}:${path}:${clientIp}:${authDiscriminator}`;
+          const candidateHash = computeRequestFingerprint(method, path, body);
 
-          const lookup = globalIdempotencyStore.lookup(
-            idempotencyScope,
-            idempotencyKey,
-            idempotencyHash
+          const acquired = globalIdempotencyStore.acquire(
+            candidateScope,
+            keyCheck.key,
+            candidateHash
           );
 
-          if (lookup.state === 'in_flight') {
+          if (acquired.state === 'in_flight') {
             throw new ApiError(
               409,
               'IDEMPOTENCY_IN_FLIGHT',
               'A request with this Idempotency-Key is currently being processed.'
             );
           }
-          if (lookup.state === 'conflict') {
+          if (acquired.state === 'conflict') {
             throw new ApiError(
               409,
               'IDEMPOTENCY_KEY_CONFLICT',
               'Idempotency-Key was already used with a different request payload.'
             );
           }
-          if (lookup.state === 'hit') {
+          if (acquired.state === 'hit') {
             res.setHeader('X-Idempotency-Replayed', 'true');
-            return res.status(lookup.record.status).json(lookup.record.body);
+            finishWithTelemetry(acquired.record.status);
+            return res.status(acquired.record.status).json(acquired.record.body);
           }
 
-          globalIdempotencyStore.begin(idempotencyScope, idempotencyKey);
+          idempotencyKey = keyCheck.key;
+          idempotencyScope = candidateScope;
+          idempotencyHash = candidateHash;
         }
       }
 
@@ -262,6 +363,17 @@ export function withApiGateway(
         );
       }
 
+      finishWithTelemetry(status);
+      if (result.rawDownload) {
+        res.setHeader('Content-Type', result.rawDownload.contentType);
+        if (result.rawDownload.filename) {
+          res.setHeader(
+            'Content-Disposition',
+            `attachment; filename="${result.rawDownload.filename.replace(/"/g, '')}"`
+          );
+        }
+        return res.status(status).send(result.rawDownload.content);
+      }
       return res.status(status).json(result.body);
     } catch (error) {
       if (idempotencyKey) {
@@ -269,21 +381,26 @@ export function withApiGateway(
       }
 
       if (error instanceof ApiError) {
+        const safeMessage = redactPathsAndSecretsInString(error.message);
+        const safeDetails =
+          error.details !== undefined ? redactValue(error.details) : undefined;
+        finishWithTelemetry(error.status, error.code, { message: safeMessage });
         return res.status(error.status).json({
           error: {
             code: error.code,
-            message: error.message,
-            details: error.details,
+            message: safeMessage,
+            ...(safeDetails !== undefined ? { details: safeDetails } : {}),
             requestId
           }
         });
       }
 
-      const msg = error instanceof Error ? error.message : 'Internal Server Error';
+      const rawMsg = error instanceof Error ? error.message : 'Internal Server Error';
+      finishWithTelemetry(500, 'INTERNAL_SERVER_ERROR', { message: rawMsg });
       return res.status(500).json({
         error: {
           code: 'INTERNAL_SERVER_ERROR',
-          message: msg,
+          message: 'An unexpected internal server error occurred.',
           requestId
         }
       });

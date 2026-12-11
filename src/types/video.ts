@@ -492,6 +492,7 @@ export interface ContentAnalysisRecord {
 export interface AnalysisJobRecord {
   id: string;
   idempotencyKey?: string;
+  correlationId?: string;
   videoId: string;
   jobType: JobType;
   status: JobStatus;
@@ -504,6 +505,7 @@ export interface AnalysisJobRecord {
   updatedAt: string;
   startedAt?: string;
   completedAt?: string;
+  durationMs?: number;
   result?: MediaProcessingSummary;
   contentResult?: ContentAnalysisRecord;
   error?: JobErrorInfo;

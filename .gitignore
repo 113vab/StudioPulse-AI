@@ -1,4 +1,11 @@
+# Python virtual environments
+.venv/
+services/analytics-worker/.venv/
+__pycache__/
+*.pyc
+
 # Logs
+
 logs
 *.log
 npm-debug.log*

@@ -1,8 +1,9 @@
-import type { VercelRequest } from '@vercel/node';
 import type { EvidenceProvenanceTier } from '../../src/types/evidence.ts';
 import { globalEvidenceGraphStore } from '../_core/evidence/evidenceGraph.ts';
 import { globalSessionStore } from '../_core/qoe/sessionStore.ts';
 import { ApiError, withApiGateway } from '../_core/security/gateway.ts';
+import { extractSessionToken } from '../_core/security/httpSecurity.ts';
+import { toPublicEvidenceGraph } from '../_core/security/projections.ts';
 
 const VALID_PROVENANCE = new Set<EvidenceProvenanceTier>([
   'OBSERVED_EVIDENCE',
@@ -10,18 +11,6 @@ const VALID_PROVENANCE = new Set<EvidenceProvenanceTier>([
   'ANALYTICAL_INFERENCE',
   'AI_INTERPRETATION'
 ]);
-
-function extractSessionToken(req: VercelRequest): string | undefined {
-  const tokenHeader = req.headers?.['x-session-token'];
-  if (typeof tokenHeader === 'string' && tokenHeader.trim()) {
-    return tokenHeader.trim();
-  }
-  const auth = req.headers?.authorization;
-  if (typeof auth === 'string' && auth.startsWith('Bearer ')) {
-    return auth.slice(7).trim();
-  }
-  return undefined;
-}
 
 export default withApiGateway(
   {
@@ -99,7 +88,7 @@ export default withApiGateway(
       });
       return {
         status: 200,
-        body: { graph }
+        body: { graph: toPublicEvidenceGraph(graph) }
       };
     }
 
@@ -112,7 +101,7 @@ export default withApiGateway(
 
     return {
       status: 200,
-      body: { graph }
+      body: { graph: toPublicEvidenceGraph(graph) }
     };
   }
 );

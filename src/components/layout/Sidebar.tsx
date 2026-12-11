@@ -12,7 +12,8 @@ import {
   Database,
   Search,
   Film,
-  Activity
+  Activity,
+  Building2
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -34,7 +35,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
     {
       category: 'OVERVIEW',
       items: [
-        { id: 'command', label: 'Command Center', icon: <LayoutDashboard className="w-4 h-4" /> }
+        { id: 'command', label: 'Command Center', icon: <LayoutDashboard className="w-4 h-4" /> },
+        { id: 'workspaces', label: 'Workspaces & Auth', icon: <Building2 className="w-4 h-4" /> }
       ]
     },
     {
@@ -48,8 +50,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
     {
       category: 'ANALYZE',
       items: [
-        { id: 'analytics', label: 'Analytics', icon: <BarChart3 className="w-4 h-4" /> },
-        { id: 'data-methodology', label: 'Dataset Explorer', icon: <Search className="w-4 h-4" /> }
+        { id: 'dataset-studio', label: 'Data Intelligence', icon: <BarChart3 className="w-4 h-4" /> },
+        { id: 'analytics', label: 'QoE Analytics', icon: <BarChart3 className="w-4 h-4" /> },
+        { id: 'data-methodology', label: 'P.1203 Reference', icon: <Search className="w-4 h-4" /> }
       ]
     },
     {

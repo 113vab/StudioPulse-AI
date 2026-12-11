@@ -15,6 +15,7 @@ import {
   validateIdempotencyKeyFormat
 } from '../api/_core/security/idempotency.ts';
 import { withApiGateway } from '../api/_core/security/gateway.ts';
+import { resetGlobalMetadataDbForTests } from '../api/_core/db/metadataDb.ts';
 import { connectorRegistry } from '../api/_core/connectors/registry.ts';
 import { getRuntimeCapabilitiesSnapshot } from '../api/_core/capabilities.ts';
 import connectorsHandler from '../api/connectors.ts';
@@ -146,6 +147,16 @@ describe('Phase 1 — URL Validation & SSRF Protection', () => {
 });
 
 describe('Phase 1 — Rate Limiting, Idempotency & Gateway', () => {
+  before(() => {
+    process.env.STUDIOPULSE_METADATA_DB_PATH = ':memory:';
+    resetGlobalMetadataDbForTests();
+  });
+
+  after(() => {
+    resetGlobalMetadataDbForTests();
+    delete process.env.STUDIOPULSE_METADATA_DB_PATH;
+  });
+
   it('enforces sliding window rate limits and resets after window expires', () => {
     const limiter = new SlidingWindowRateLimiter();
     const policy = { bucket: 'test', limit: 2, windowMs: 1000 };

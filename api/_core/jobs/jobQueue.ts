@@ -22,6 +22,7 @@ export interface EnqueueJobParams {
   videoId: string;
   jobType: JobType;
   idempotencyKey?: string;
+  correlationId?: string;
   options?: AnalyzeJobOptions;
   maxAttempts?: number;
 }
@@ -167,6 +168,7 @@ export class InMemoryJobQueue implements JobQueue {
       const job: AnalysisJobRecord = {
         id,
         idempotencyKey: params.idempotencyKey,
+        ...(params.correlationId ? { correlationId: params.correlationId } : {}),
         videoId: params.videoId,
         jobType: params.jobType,
         status: 'queued',
@@ -295,6 +297,10 @@ export class InMemoryJobQueue implements JobQueue {
     job.warnings = warnings;
     job.completedAt = now;
     job.updatedAt = now;
+    if (job.startedAt) {
+      const elapsed = Date.parse(now) - Date.parse(job.startedAt);
+      if (Number.isFinite(elapsed) && elapsed >= 0) job.durationMs = elapsed;
+    }
     job.error = undefined;
     return this.persistJob(job, true);
   }
@@ -313,6 +319,10 @@ export class InMemoryJobQueue implements JobQueue {
     job.warnings = warnings;
     job.completedAt = now;
     job.updatedAt = now;
+    if (job.startedAt) {
+      const elapsed = Date.parse(now) - Date.parse(job.startedAt);
+      if (Number.isFinite(elapsed) && elapsed >= 0) job.durationMs = elapsed;
+    }
     return this.persistJob(job, true);
   }
 

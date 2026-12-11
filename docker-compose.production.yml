@@ -1,0 +1,113 @@
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: studiopulse
+      POSTGRES_USER: ${POSTGRES_ADMIN_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Set POSTGRES_ADMIN_PASSWORD}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d studiopulse"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    profiles: ["local-s3"]
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:-studiopulse_minio}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:-change_this_in_production}
+    volumes:
+      - minio_data:/data
+
+  migrator:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    profiles: ["init"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      MIGRATION_DATABASE_URL: ${MIGRATION_DATABASE_URL:-}
+      DATABASE_URL: ${DATABASE_URL:-}
+    command: ["node", "--experimental-strip-types", "api/_core/db/migrateCli.ts"]
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "4173:4173"
+    volumes:
+      - storage_data:/data/artifacts
+    environment:
+      NODE_ENV: production
+      HOST: "0.0.0.0"
+      PORT: "4173"
+      ARTIFACT_STORAGE_DIR: /data/artifacts
+      DATABASE_URL: ${DATABASE_URL:?Set runtime studiopulse_app DATABASE_URL}
+      CSRF_SECRET: ${CSRF_SECRET:?Set 32+ char CSRF_SECRET}
+      AUTH_RATE_LIMIT_PEPPER: ${AUTH_RATE_LIMIT_PEPPER:?Set 32+ char AUTH_RATE_LIMIT_PEPPER}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-}
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:4173}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+      S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-false}
+      S3_SERVER_SIDE_ENCRYPTION: ${S3_SERVER_SIDE_ENCRYPTION:-AES256}
+      CLICKHOUSE_HOST: ${CLICKHOUSE_HOST:-}
+      CLICKHOUSE_URL: ${CLICKHOUSE_URL:-}
+      CLICKHOUSE_USERNAME: ${CLICKHOUSE_USERNAME:-default}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-}
+      CLICKHOUSE_DATABASE: ${CLICKHOUSE_DATABASE:-default}
+      REQUIRE_CLICKHOUSE_FOR_READINESS: ${REQUIRE_CLICKHOUSE_FOR_READINESS:-false}
+      TRUST_PROXY: "true"
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - storage_data:/data/artifacts
+    environment:
+      NODE_ENV: production
+      ARTIFACT_STORAGE_DIR: /data/artifacts
+      PYTHON_ANALYTICS_BIN: /opt/analytics-venv/bin/python
+      FFMPEG_PATH: ffmpeg
+      FFPROBE_PATH: ffprobe
+      DATABASE_URL: ${DATABASE_URL:?Set runtime studiopulse_app DATABASE_URL}
+      WORKER_POLL_INTERVAL_MS: "2000"
+      WORKER_LEASE_SECONDS: "120"
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+      S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-false}
+      S3_SERVER_SIDE_ENCRYPTION: ${S3_SERVER_SIDE_ENCRYPTION:-AES256}
+
+volumes:
+  pg_data:
+  minio_data:
+  storage_data:

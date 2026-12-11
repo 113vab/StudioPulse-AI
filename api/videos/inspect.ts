@@ -1,6 +1,7 @@
 import type { VideoSourceType } from '../../src/types/video.ts';
 import { inspectExternalVideoUrl } from '../_core/connectors/inspector.ts';
 import { ApiError, withApiGateway } from '../_core/security/gateway.ts';
+import { sanitizePublicInspection } from '../_core/security/projections.ts';
 
 const URL_SOURCE_TYPES = new Set<VideoSourceType>([
   'youtube',
@@ -46,7 +47,7 @@ export default withApiGateway(
     return {
       status: 200,
       body: {
-        inspection
+        inspection: sanitizePublicInspection(inspection)
       }
     };
   }

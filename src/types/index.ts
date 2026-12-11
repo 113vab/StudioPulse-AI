@@ -11,7 +11,9 @@ export type PageId =
   | 'about'
   | 'content-analysis'
   | 'streaming-monitor'
-  | 'data-evidence';
+  | 'data-evidence'
+  | 'workspaces'
+  | 'dataset-studio';
 
 export type ViewingContext = 'Mobile' | 'PC';
 export type ProvenanceCategory = 'SOURCE VALUE' | 'CALCULATED VALUE' | 'ANALYTICAL INFERENCE';

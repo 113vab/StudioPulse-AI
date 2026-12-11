@@ -1,0 +1,12 @@
+.git
+.env
+.env.*
+!.env.example
+node_modules
+dist
+dist-ssr
+services/analytics-worker/.venv
+services/analytics-worker/__pycache__
+tests
+coverage
+*.log

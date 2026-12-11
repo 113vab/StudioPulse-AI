@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-export const METADATA_SCHEMA_VERSION = 1;
+export const METADATA_SCHEMA_VERSION = 2;
 
 export function getDefaultMetadataDbPath(): string {
   const explicit = process.env.STUDIOPULSE_METADATA_DB_PATH?.trim();
@@ -176,6 +176,45 @@ export class SqliteMetadataDatabase {
             'INSERT OR IGNORE INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)'
           )
           .run(1, 'phase6_initial_operational_schema', new Date().toISOString());
+      });
+    }
+
+    if (!current?.v || current.v < 2) {
+      this.runTransaction(() => {
+        this.db.exec(`
+          CREATE TABLE IF NOT EXISTS idempotency_records (
+            scope TEXT NOT NULL,
+            idempotency_key TEXT NOT NULL,
+            state TEXT NOT NULL,
+            request_hash TEXT,
+            status INTEGER,
+            response_json TEXT,
+            created_at_ms INTEGER NOT NULL,
+            updated_at_ms INTEGER NOT NULL,
+            expires_at_ms INTEGER NOT NULL,
+            PRIMARY KEY (scope, idempotency_key)
+          );
+          CREATE INDEX IF NOT EXISTS idx_idempotency_expires
+            ON idempotency_records(expires_at_ms);
+
+          CREATE TABLE IF NOT EXISTS rate_limit_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            bucket TEXT NOT NULL,
+            client_key TEXT NOT NULL,
+            timestamp_ms INTEGER NOT NULL,
+            expires_at_ms INTEGER NOT NULL
+          );
+          CREATE INDEX IF NOT EXISTS idx_rate_limit_bucket_key_ts
+            ON rate_limit_events(bucket, client_key, timestamp_ms);
+          CREATE INDEX IF NOT EXISTS idx_rate_limit_expires
+            ON rate_limit_events(expires_at_ms);
+        `);
+
+        this.db
+          .prepare(
+            'INSERT OR IGNORE INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)'
+          )
+          .run(2, 'phase7_persistent_idempotency_and_rate_limiting', new Date().toISOString());
       });
     }
   }
