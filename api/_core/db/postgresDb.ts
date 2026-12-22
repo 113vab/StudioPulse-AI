@@ -330,7 +330,7 @@ export class PostgresDatabase {
     if (!this.isConfigured()) return 0;
     try {
       const exists = await this.query<{ reg: string | null }>(
-        "SELECT to_regclass('public.pg_schema_migrations')::text AS reg"
+        "SELECT to_regclass('pg_schema_migrations')::text AS reg"
       );
       if (!exists.rows[0]?.reg) return 0;
       const row = await this.query<{ v: number | null }>(

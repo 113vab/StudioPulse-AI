@@ -5000,7 +5000,7 @@ export async function getPostgresMigrationStatus(
   migrations: PostgresMigrationDefinition[] = POSTGRES_MIGRATIONS
 ): Promise<PostgresMigrationStatus> {
   const existsRes = await db.query<{ reg: string | null }>(
-    "SELECT to_regclass('public.pg_schema_migrations')::text AS reg"
+    "SELECT to_regclass('pg_schema_migrations')::text AS reg"
   );
   if (!existsRes.rows[0]?.reg) {
     return {
