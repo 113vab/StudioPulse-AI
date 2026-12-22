@@ -30,7 +30,10 @@ import { SessionModal } from './components/common/SessionModal';
 import { ExportModal } from './components/common/ExportModal';
 import { DemoWalkthroughModal } from './components/common/DemoWalkthroughModal';
 
-export const AppShell: React.FC = () => {
+type AppProps = { initialAction?: ReturnType<typeof import('./lib/emailAction').parseEmailAction> };
+
+export const AppShell: React.FC<AppProps> = ({ initialAction }) => {
+  const [action, setAction] = useState(initialAction);
   const { user, sessionExpiredBanner, isAuthLoading, clearSessionExpiredBanner, workspaces, setActiveWorkspaceId, logout } = usePlatform();
   const [activePage, setActivePage] = useState<PageId>('workspaces');
   const [demo, setDemo] = useState(false);
@@ -146,6 +149,17 @@ export const AppShell: React.FC = () => {
   const pageMeta = getPageMeta(activePage);
 
   if (isAuthLoading && !user) return <main role="status" className="p-10">Checking your session…</main>;
+
+  if (action && action.mode !== 'accept-invitation') {
+    return <AuthPortalView initialMode={action.mode} initialToken={action.token}
+      onExploreDemo={() => window.location.replace('/')}
+      onAuthenticated={company => {
+        setAction(null);
+        setChooseCompany(company);
+        setActivePage('workspaces');
+      }}
+    />;
+  }
 
   if (!user && (!demo || sessionExpiredBanner || activePage === 'workspaces')) {
     return <AuthPortalView
@@ -312,7 +326,7 @@ export const AppShell: React.FC = () => {
           {activePage === 'dataset-studio' && <DatasetStudioPage />}
 
           {activePage === 'workspaces' && user && (
-            <WorkspacePlatformPage onOpenProjectWorkspace={() => setActivePage('dataset-studio')} />
+            <WorkspacePlatformPage initialInviteToken={action?.token} onInviteLoaded={() => setAction(null)} onOpenProjectWorkspace={() => setActivePage('dataset-studio')} />
           )}
         </main>
       </div>
@@ -340,9 +354,9 @@ export const AppShell: React.FC = () => {
   );
 };
 
-export const App: React.FC = () => (
+export const App: React.FC<AppProps> = (props) => (
   <PlatformProvider>
-    <AppShell />
+    <AppShell {...props} />
   </PlatformProvider>
 );
 

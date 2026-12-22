@@ -11,6 +11,7 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "start": "node --experimental-strip-types api/_server/productionServer.ts",
+    "migrate:local": "node --env-file=.env.local --experimental-strip-types api/_core/db/migrateCli.ts",
     "migrate": "node --experimental-strip-types api/_core/db/migrateCli.ts"
   },
   "dependencies": {

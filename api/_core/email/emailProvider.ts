@@ -96,12 +96,15 @@ function resolvePublicAppBaseUrl(): string {
   if (configured) {
     try {
       const parsed = new URL(configured);
-      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      if (parsed.protocol === 'https:' || (!isProductionRuntime() && parsed.protocol === 'http:')) {
         return parsed.origin;
       }
     } catch {
       // Fall back to localhost in non-production contexts only.
     }
+  }
+  if (isProductionRuntime()) {
+    throw new EmailDeliveryError('INVALID_APP_URL', 'Configure APP_PUBLIC_URL for email links.');
   }
   return 'http://localhost:5173';
 }
@@ -109,7 +112,7 @@ function resolvePublicAppBaseUrl(): string {
 function buildActionUrl(path: string, rawToken: string): string {
   const base = resolvePublicAppBaseUrl();
   const url = new URL(path, base);
-  url.searchParams.set('token', rawToken);
+  url.hash = new URLSearchParams({ token: rawToken }).toString();
   return url.toString();
 }
 
@@ -336,6 +339,7 @@ export class ResendEmailProvider implements AuthEmailProvider {
 
     const response = await this.fetchImpl('https://api.resend.com/emails', {
       method: 'POST',
+      signal: AbortSignal.timeout(10000),
       headers: {
         Authorization: `Bearer ${this.apiKey}`,
         'Content-Type': 'application/json'
@@ -430,7 +434,7 @@ class UnconfiguredEmailProvider implements AuthEmailProvider {
   private fail(): never {
     throw new EmailDeliveryError(
       'EMAIL_PROVIDER_NOT_CONFIGURED',
-      'Email delivery provider is not configured for production.',
+      'Email delivery is not configured. Check the Resend sender and API key.',
       503
     );
   }
@@ -477,14 +481,15 @@ export function resolveAuthEmailProvider(): AuthEmailProvider {
   const resendConfig = getResendConfig();
   if (isProductionRuntime()) {
     if (resendConfig) {
+      resolvePublicAppBaseUrl();
       return new ResendEmailProvider(resendConfig);
     }
     return new UnconfiguredEmailProvider();
   }
 
   // Local development defaults to safe in-memory outbox (or explicit EMAIL_PROVIDER=resend if configured).
-  if (process.env.EMAIL_PROVIDER?.trim().toLowerCase() === 'resend' && resendConfig) {
-    return new ResendEmailProvider(resendConfig);
+  if (process.env.EMAIL_PROVIDER?.trim().toLowerCase() === 'resend') {
+    return resendConfig ? new ResendEmailProvider(resendConfig) : new UnconfiguredEmailProvider();
   }
   return new DevOutboxEmailProvider();
 }

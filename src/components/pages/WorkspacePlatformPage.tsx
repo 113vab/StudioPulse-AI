@@ -34,11 +34,13 @@ import {
 } from 'lucide-react';
 
 interface WorkspacePlatformPageProps {
+  initialInviteToken?: string;
+  onInviteLoaded?: () => void;
   onOpenProjectWorkspace?: (project: ProjectSummary) => void;
 }
 
 export const WorkspacePlatformPage: React.FC<WorkspacePlatformPageProps> = ({
-  onOpenProjectWorkspace
+  initialInviteToken, onInviteLoaded, onOpenProjectWorkspace
 }) => {
   const {
     user,
@@ -55,7 +57,7 @@ export const WorkspacePlatformPage: React.FC<WorkspacePlatformPageProps> = ({
     refreshTenantData
   } = usePlatform();
 
-  const [tab, setTab] = useState<'overview' | 'members' | 'invitations' | 'audit' | 'account'>('overview');
+  const [tab, setTab] = useState<'overview' | 'members' | 'invitations' | 'audit' | 'account'>(initialInviteToken ? 'invitations' : 'overview');
   const [members, setMembers] = useState<WorkspaceMemberSummary[]>([]);
   const [wsInvites, setWsInvites] = useState<WorkspaceInvitationSummary[]>([]);
   const [auditEvents, setAuditEvents] = useState<AuditLogEventSummary[]>([]);
@@ -88,7 +90,10 @@ export const WorkspacePlatformPage: React.FC<WorkspacePlatformPageProps> = ({
   const [inviteRole, setInviteRole] = useState<Exclude<WorkspaceRole, 'OWNER'>>('ANALYST');
 
   // Token inspect / accept state
-  const [inviteToken, setInviteToken] = useState('');
+  const [inviteToken, setInviteToken] = useState(initialInviteToken ?? '');
+  useEffect(() => {
+    if (initialInviteToken) onInviteLoaded?.();
+  }, [initialInviteToken, onInviteLoaded]);
   const [inspectedInvite, setInspectedInvite] = useState<InspectedInvitation | null>(null);
 
   // Ownership transfer state

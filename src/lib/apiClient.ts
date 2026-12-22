@@ -242,12 +242,9 @@ export const authApi = {
     password: string;
     displayName: string;
   }): Promise<{
-    registered: boolean;
-    user: AuthUser;
-    personalWorkspace?: { id: string; slug: string };
-    defaultProject?: { id: string; slug: string };
-    verificationRequired: boolean;
-    emailDispatched?: boolean;
+    accepted: boolean;
+    emailVerificationRequired: boolean;
+    message: string;
   }> {
     return apiRequest('/api/auth/register', {
       method: 'POST',
@@ -314,6 +311,7 @@ export const authApi = {
     newPassword: string;
   }): Promise<{ resetCompleted: boolean; sessionsRevoked: number }> {
     return apiRequest('/api/auth/password-reset/confirm', {
+      requireCsrf: Boolean(inMemoryCsrfToken),
       method: 'POST',
       body: input
     });

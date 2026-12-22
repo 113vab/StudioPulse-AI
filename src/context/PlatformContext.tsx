@@ -159,8 +159,8 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     async (input: { email: string; password: string; displayName: string }) => {
       const res = await authApi.register(input);
       return {
-        registered: res.registered,
-        verificationRequired: res.verificationRequired
+        registered: res.accepted,
+        verificationRequired: res.emailVerificationRequired
       };
     },
     []

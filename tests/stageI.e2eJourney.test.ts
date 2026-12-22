@@ -588,6 +588,21 @@ pq.write_table(pa.Table.from_pylist(rows), root / "journey.parquet", row_group_s
       });
       assert.equal(afterRevokeData.status, 401);
 
+      // A fresh login must recover the same identity and saved personal and team data.
+      const again = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: baseUrl, 'X-Real-Ip': '198.51.100.1' },
+        body: JSON.stringify({ email: 'e2e-owner@example.com', password: 'StageI#StrongPassword2026!' })
+      });
+      assert.equal(again.status, 200);
+      assert.equal(((await again.json()) as { user: { userId: string } }).user.userId, userA.userId);
+      const fresh = (again.headers.get('set-cookie') ?? '').split(';')[0];
+      assert.ok(fresh && fresh !== userA.cookie);
+      for (const path of [`projects/${personalProjectId}`, `investigations/${invId}`]) {
+        const saved = await fetch(`${baseUrl}/api/${path}`, { headers: { Cookie: fresh } });
+        assert.equal(saved.status, 200);
+      }
+
       // Verify zero raw auth/invite tokens leaked into structured logs
       const allLogsJson = JSON.stringify(capturedLogs);
       for (const mail of getDevEmailOutbox()) {

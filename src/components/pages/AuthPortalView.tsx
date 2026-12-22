@@ -23,12 +23,14 @@ export type AuthMode =
   | 'reset-password';
 
 interface AuthPortalViewProps {
+  initialToken?: string;
   initialMode?: AuthMode;
   onAuthenticated?: (company: boolean) => void;
   onExploreDemo?: () => void;
 }
 
 export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
+  initialToken = '',
   initialMode = 'landing',
   onAuthenticated,
   onExploreDemo
@@ -42,7 +44,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
-  const [token, setToken] = useState('');
+  const [token, setToken] = useState(initialToken);
   const [newPassword, setNewPassword] = useState('');
 
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -83,7 +85,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
       setVisible(false);
       if (res.verificationRequired) {
         setSuccessMsg(
-          'Account created. Check your email for a verification token.'
+          'If your account is eligible, open the verification link in your email. Already registered? Sign in or request a new link.'
         );
         setMode('verify-email');
       } else {
@@ -187,7 +189,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
         </div>
         {onExploreDemo && <button type="button" disabled={isSubmitting} onClick={onExploreDemo}
           className="hidden lg:flex items-center gap-2 text-sm text-[#D6C6AC] hover:underline">
-          Explore the P.1203 sample dataset <ArrowRight size={16} />
+          {initialToken ? 'Return to StudioPulse' : 'Explore the P.1203 sample dataset'} <ArrowRight size={16} />
         </button>}
       </aside>
       <main className="flex items-center justify-center px-6 pb-12 lg:py-12">
@@ -358,7 +360,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
               <div>
                 <h2 className="text-lg font-display font-bold text-[#F5F1E8]">Verify Email</h2>
                 <p className="text-xs text-[#A7A29A] mt-0.5">
-                  Paste your verification token or request a new email link.
+                  {token ? 'Confirm below to verify your email.' : 'Open the link in your email or request a new one.'}
                 </p>
               </div>
 
@@ -386,7 +388,8 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
               <label className="block space-y-1.5 text-xs">
                 <span className="text-[#A7A29A] font-mono">Verification Token</span>
                 <input
-                  type="text"
+                  type="password"
+                  autoComplete="off"
                   required
                   value={token}
                   onChange={(e) => setToken(e.target.value)}
@@ -435,7 +438,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                 className="w-full py-2.5 rounded-lg bg-[#C8A45D] hover:bg-[#E1C27A] disabled:opacity-50 text-[#070707] font-bold text-xs flex items-center justify-center gap-2 transition"
               >
                 <KeyRound className="w-3.5 h-3.5" />
-                <span>{isSubmitting ? 'Sending instructions...' : 'Send Reset Token'}</span>
+                <span>{isSubmitting ? 'Sending instructions...' : 'Send reset link'}</span>
               </button>
 
               <button
@@ -464,7 +467,8 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
               <label className="block space-y-1.5 text-xs">
                 <span className="text-[#A7A29A] font-mono">Reset Token</span>
                 <input
-                  type="text"
+                  type="password"
+                  autoComplete="off"
                   required
                   value={token}
                   onChange={(e) => setToken(e.target.value)}
@@ -498,7 +502,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
           <div className="flex flex-wrap gap-5 text-sm text-[#E1C27A]">
             {!signingIn && <button disabled={isSubmitting} onClick={() => changeMode('login')}>Back to sign in</button>}
             {signingIn && <button disabled={isSubmitting} onClick={() => changeMode('verify-email')}>Verify email</button>}
-            {onExploreDemo && <button disabled={isSubmitting} className="lg:hidden" onClick={onExploreDemo}>Explore sample data</button>}
+            {onExploreDemo && <button disabled={isSubmitting} className="lg:hidden" onClick={onExploreDemo}>{initialToken ? 'Return to StudioPulse' : 'Explore sample data'}</button>}
           </div>
         </section>
       </main>
