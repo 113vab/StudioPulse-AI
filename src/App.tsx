@@ -195,6 +195,7 @@ export const AppShell: React.FC = () => {
       <div className="flex-1 flex flex-col min-w-0">
         {/* Header with Workspace Bar */}
         <Header
+          showAnalyticsTools={activePage === 'analytics'}
           filters={filters}
           onFilterChange={setFilters}
           onResetFilters={resetFilters}
@@ -211,7 +212,7 @@ export const AppShell: React.FC = () => {
         />
 
         {/* Dynamic Page Views */}
-        <main className="flex-1 p-6 sm:p-8 max-w-7xl w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto">
           {sessionExpiredBanner && !user && (
             <div className="mb-4 p-3 rounded-xl bg-[#351416] border border-[#C84A4A] text-xs flex flex-wrap items-center justify-between gap-2">
               <span>{sessionExpiredBanner}</span>

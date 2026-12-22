@@ -4,13 +4,13 @@ import { usePlatform } from '../../context/PlatformContext';
 import {
   Download,
   Search,
-  Database,
   Building2,
   LogIn,
   LogOut
 } from 'lucide-react';
 
 interface HeaderProps {
+  showAnalyticsTools: boolean;
   filters: FilterState;
   onFilterChange: (newFilters: FilterState) => void;
   onResetFilters: () => void;
@@ -27,6 +27,7 @@ interface HeaderProps {
 }
 
 export const Header: React.FC<HeaderProps> = ({
+  showAnalyticsTools,
   filters,
   onFilterChange,
   onOpenExportModal,
@@ -38,19 +39,19 @@ export const Header: React.FC<HeaderProps> = ({
   const { user, workspaces, activeWorkspaceId, activeProject, setActiveWorkspaceId, logout } =
     usePlatform();
   return (
-    <header className="sticky top-0 z-30 bg-[#070707]/95 backdrop-blur-md border-b border-[#292929] px-6 py-3 space-y-0 select-none">
+    <header className="md:sticky md:top-0 z-30 bg-[#070707]/95 backdrop-blur-md border-b border-[#292929] px-6 py-3 space-y-0 select-none">
       <div className="flex flex-wrap items-center justify-between gap-4">
         {/* Left: Page Context Title & Subtitle */}
         <div>
-          <h1 className="text-xs font-bold text-[#F5F1E8] uppercase tracking-wider">
+          <h1 className="text-lg font-semibold text-[#F5F1E8]">
             {title || 'Streaming Quality Intelligence'}
           </h1>
-          <p className="text-[11px] text-[#A7A29A] mt-0.5">{subtitle}</p>
+          <p className="text-sm text-[#A7A29A] mt-0.5">{subtitle}</p>
         </div>
 
         {/* Center & Right: Search, Dataset Metadata & Primary Actions */}
         <div className="flex flex-wrap items-center gap-3 text-xs">
-          {/* Global Search Input */}
+          {showAnalyticsTools && (
           <div className="relative w-48 sm:w-64">
             <input
               type="text"
@@ -63,14 +64,7 @@ export const Header: React.FC<HeaderProps> = ({
             <Search className="w-3.5 h-3.5 text-[#A7A29A] absolute left-2.5 top-2 pointer-events-none" />
           </div>
 
-          {/* Dataset Status Badge */}
-          <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#101010] border border-[#292929] text-xs font-mono">
-            <Database className="w-3.5 h-3.5 text-[#C8A45D]" />
-            <span className="text-[#A7A29A]">ITU-T P.1203</span>
-            <span className="text-[#292929]">•</span>
-            <span className="text-[#3FAF7A] font-semibold">Dataset Loaded</span>
-          </div>
-
+          )}
           {/* Active Tenant Context / Auth CTA */}
           {user ? (
             <div className="flex items-center gap-2">
@@ -79,7 +73,7 @@ export const Header: React.FC<HeaderProps> = ({
                   aria-label="Header active workspace"
                   value={activeWorkspaceId ?? ''}
                   onChange={(e) => setActiveWorkspaceId(e.target.value || null)}
-                  className="bg-[#101010] text-[#F5F1E8] text-xs px-2.5 py-1.5 rounded-lg border border-[#292929] focus:border-[#C8A45D] outline-none"
+                  className="max-w-[50vw] md:max-w-56 bg-[#101010] text-[#F5F1E8] text-xs px-2.5 py-1.5 rounded-lg border border-[#292929] focus:border-[#C8A45D] outline-none"
                 >
                   {workspaces.map((ws) => (
                     <option key={ws.id} value={ws.id}>
@@ -102,6 +96,7 @@ export const Header: React.FC<HeaderProps> = ({
                 type="button"
                 onClick={() => void logout()}
                 className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#111111] hover:bg-[#1A1A1A] border border-[#292929] text-[#A7A29A] hover:text-[#F5F1E8] text-xs"
+                aria-label="Sign out"
                 title={`Signed in as ${user.email}`}
               >
                 <LogOut className="w-3.5 h-3.5" />
@@ -121,7 +116,7 @@ export const Header: React.FC<HeaderProps> = ({
             )
           )}
 
-          {/* Export Action */}
+          {showAnalyticsTools && (
           <button
             onClick={onOpenExportModal}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#C8A45D] hover:bg-[#E1C27A] text-[#070707] font-semibold text-xs transition shadow-sm"
@@ -129,6 +124,7 @@ export const Header: React.FC<HeaderProps> = ({
             <Download className="w-3.5 h-3.5" />
             <span>Export</span>
           </button>
+          )}
         </div>
       </div>
     </header>
