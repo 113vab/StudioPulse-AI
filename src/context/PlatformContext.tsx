@@ -1,3 +1,4 @@
+import { selectProject } from '../lib/selectProject';
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import {
   ApiClientError,
@@ -104,13 +105,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           null;
         setActiveWorkspaceIdState(resolvedWs);
 
-        const resolvedProj =
-          nextProjects.find((p) => p.id === activeProjectId)?.id ??
-          nextProjects.find((p) => p.workspaceId === resolvedWs && p.status === 'active')?.id ??
-          nextProjects.find((p) => p.ownershipScope === 'personal' && p.status === 'active')?.id ??
-          nextProjects[0]?.id ??
-          null;
-        setActiveProjectIdState(resolvedProj);
+        setActiveProjectIdState(selectProject(nextProjects, nextWorkspaces.find(w => w.id === resolvedWs), activeProjectId));
       } finally {
         setIsTenantLoading(false);
       }
@@ -141,18 +136,20 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   }, [refreshTenantData, resetTenantState]);
 
+  // Restore the session once. Project selection must not trigger a new login check.
+  const [restoreSession] = useState(() => refreshAuth);
   useEffect(() => {
-    void refreshAuth();
-  }, [refreshAuth]);
+    void restoreSession();
+  }, [restoreSession]);
 
   const login = useCallback(
     async (email: string, password: string): Promise<AuthUser> => {
       const res = await authApi.login({ email, password });
       setAuthBackendAvailable(true);
+      await refreshTenantData();
       setUser(res.user);
       setSession(res.session);
       setSessionExpiredBanner(null);
-      await refreshTenantData();
       return res.user;
     },
     [refreshTenantData]
@@ -180,16 +177,9 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const setActiveWorkspaceId = useCallback(
     (workspaceId: string | null) => {
       setActiveWorkspaceIdState(workspaceId);
-      if (workspaceId) {
-        const wsProj = projects.find(
-          (p) => p.workspaceId === workspaceId && p.status === 'active'
-        );
-        if (wsProj) {
-          setActiveProjectIdState(wsProj.id);
-        }
-      }
+      setActiveProjectIdState(selectProject(projects, workspaces.find(w => w.id === workspaceId)));
     },
-    [projects]
+    [projects, workspaces]
   );
 
   const setActiveProjectId = useCallback((projectId: string | null) => {

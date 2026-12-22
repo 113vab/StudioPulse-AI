@@ -31,9 +31,10 @@ import { ExportModal } from './components/common/ExportModal';
 import { DemoWalkthroughModal } from './components/common/DemoWalkthroughModal';
 
 export const AppShell: React.FC = () => {
-  const { user, sessionExpiredBanner } = usePlatform();
-  const [activePage, setActivePage] = useState<PageId>('command');
-  const [showAuthPortal, setShowAuthPortal] = useState<boolean>(false);
+  const { user, sessionExpiredBanner, isAuthLoading, clearSessionExpiredBanner, workspaces, setActiveWorkspaceId, logout } = usePlatform();
+  const [activePage, setActivePage] = useState<PageId>('workspaces');
+  const [demo, setDemo] = useState(false);
+  const [chooseCompany, setChooseCompany] = useState(false);
   const [filters, setFilters] = useState<FilterState>({
     context: 'All',
     resolution: 'All',
@@ -126,8 +127,8 @@ export const AppShell: React.FC = () => {
         };
       case 'workspaces':
         return {
-          title: 'Workspaces, Projects & Team Security',
-          subtitle: 'Multi-tenant personal and shared workspaces, role-based collaboration, invitations & audit logs.'
+          title: 'Your workspace',
+          subtitle: 'Manage projects, team members and invitations.'
         };
       case 'dataset-studio':
         return {
@@ -144,16 +145,38 @@ export const AppShell: React.FC = () => {
 
   const pageMeta = getPageMeta(activePage);
 
-  if (showAuthPortal && !user) {
-    return (
-      <AuthPortalView
-        onAuthenticated={() => {
-          setShowAuthPortal(false);
-          setActivePage('workspaces');
-        }}
-        onExploreDemo={() => setShowAuthPortal(false)}
-      />
-    );
+  if (isAuthLoading && !user) return <main role="status" className="p-10">Checking your session…</main>;
+
+  if (!user && (!demo || sessionExpiredBanner || activePage === 'workspaces')) {
+    return <AuthPortalView
+      onAuthenticated={company => {
+        setDemo(false);
+        setChooseCompany(company);
+        setActivePage('workspaces');
+      }}
+      onExploreDemo={() => {
+        clearSessionExpiredBanner();
+        setDemo(true);
+        setActivePage('command');
+      }}
+    />;
+  }
+
+  if (user && chooseCompany) {
+    const teams = workspaces.filter(w => w.workspaceType === 'shared');
+    return <main className="min-h-screen grid place-items-center p-5">
+      <section className="surface-card w-full max-w-md p-7 space-y-5">
+        <h1 className="text-2xl font-semibold">Company workspaces</h1>
+        <p className="text-sm text-[#BBB6AD] break-all">Signed in as {user.email}</p>
+        {teams.map(team => <button key={team.id} className="w-full text-left p-4 rounded-lg border border-white/20 hover:border-[#C8A45D] break-words"
+          onClick={() => { setActiveWorkspaceId(team.id); setChooseCompany(false); }}>
+          {team.name} · {team.role}
+        </button>)}
+        {!teams.length && <p>You haven’t joined a company yet. Open workspace settings to create a shared workspace or accept an invitation under Invitations.</p>}
+        <button className="w-full rounded-lg py-3 bg-[#E1C27A] text-black font-semibold" onClick={() => setChooseCompany(false)}>Open workspace settings</button>
+        <button className="text-sm text-[#BBB6AD]" onClick={() => void logout()}>Sign out</button>
+      </section>
+    </main>;
   }
 
   return (
@@ -181,7 +204,7 @@ export const AppShell: React.FC = () => {
           onOpenExportModal={() => setIsExportModalOpen(true)}
           onOpenMethodologyModal={() => setActivePage('data-methodology')}
           onOpenDemoWalkthrough={() => setIsDemoWalkthroughOpen(true)}
-          onOpenAuthPortal={() => setShowAuthPortal(true)}
+          onOpenAuthPortal={() => setDemo(false)}
           onOpenWorkspaces={() => setActivePage('workspaces')}
           title={pageMeta.title}
           subtitle={pageMeta.subtitle}
@@ -194,7 +217,7 @@ export const AppShell: React.FC = () => {
               <span>{sessionExpiredBanner}</span>
               <button
                 type="button"
-                onClick={() => setShowAuthPortal(true)}
+                onClick={() => setDemo(false)}
                 className="px-3 py-1 rounded-lg bg-[#C8A45D] text-[#070707] font-bold"
               >
                 Sign In
@@ -287,15 +310,8 @@ export const AppShell: React.FC = () => {
 
           {activePage === 'dataset-studio' && <DatasetStudioPage />}
 
-          {activePage === 'workspaces' && (
-            user ? (
-              <WorkspacePlatformPage onOpenProjectWorkspace={() => setActivePage('command')} />
-            ) : (
-              <AuthPortalView
-                onAuthenticated={() => setActivePage('workspaces')}
-                onExploreDemo={() => setActivePage('command')}
-              />
-            )
+          {activePage === 'workspaces' && user && (
+            <WorkspacePlatformPage onOpenProjectWorkspace={() => setActivePage('dataset-studio')} />
           )}
         </main>
       </div>

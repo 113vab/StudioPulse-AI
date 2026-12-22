@@ -10,7 +10,7 @@ import {
   Lock,
   Mail,
   ShieldCheck,
-  Sparkles,
+  Building2, UserRound, Eye, EyeOff,
   UserPlus
 } from 'lucide-react';
 
@@ -24,7 +24,7 @@ export type AuthMode =
 
 interface AuthPortalViewProps {
   initialMode?: AuthMode;
-  onAuthenticated?: () => void;
+  onAuthenticated?: (company: boolean) => void;
   onExploreDemo?: () => void;
 }
 
@@ -37,6 +37,8 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
     usePlatform();
 
   const [mode, setMode] = useState<AuthMode>(initialMode);
+  const [company, setCompany] = useState(false);
+  const [visible, setVisible] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
@@ -59,7 +61,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
     setIsSubmitting(true);
     try {
       await login(email, password);
-      onAuthenticated?.();
+      onAuthenticated?.(company);
     } catch (err) {
       if (err instanceof ApiClientError) {
         setErrorMsg(err.message);
@@ -77,9 +79,11 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
     setIsSubmitting(true);
     try {
       const res = await register({ email, password, displayName });
+      setPassword('');
+      setVisible(false);
       if (res.verificationRequired) {
         setSuccessMsg(
-          'Account and personal workspace created. Check your inbox (or dev email outbox) for your verification token.'
+          'Account created. Check your email for a verification token.'
         );
         setMode('verify-email');
       } else {
@@ -158,141 +162,50 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
     }
   };
 
+  const signingIn = mode === 'landing' || mode === 'login';
+  const changeMode = (next: AuthMode) => {
+    resetMessages();
+    setVisible(false);
+    setToken('');
+    setPassword('');
+    setNewPassword('');
+    setMode(next);
+  };
+
   return (
-    <div className="min-h-screen bg-[#070707] text-[#F5F1E8] flex flex-col justify-between p-6 sm:p-10 font-sans">
-      {/* Top Bar */}
-      <header className="max-w-6xl w-full mx-auto flex flex-wrap items-center justify-between gap-4 border-b border-[#292929] pb-5">
-        <StudioPulseLogo size="lg" showSubtitle={true} />
-        <div className="flex items-center gap-3 text-xs">
-          <button
-            type="button"
-            onClick={() => {
-              resetMessages();
-              setMode('login');
-            }}
-            className={`px-4 py-2 rounded-lg border transition font-semibold ${
-              mode === 'login'
-                ? 'bg-[#181412] border-[#C8A45D] text-[#E1C27A]'
-                : 'bg-[#111111] border-[#292929] text-[#A7A29A] hover:text-[#F5F1E8]'
-            }`}
-          >
-            Sign In
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              resetMessages();
-              setMode('register');
-            }}
-            className="px-4 py-2 rounded-lg bg-[#C8A45D] hover:bg-[#E1C27A] text-[#070707] font-semibold transition"
-          >
-            Create Account
-          </button>
-          {onExploreDemo && (
-            <button
-              type="button"
-              onClick={onExploreDemo}
-              className="px-4 py-2 rounded-lg border border-[#292929] bg-[#0D0D0D] hover:border-[#C8A45D]/50 text-[#A7A29A] hover:text-[#F5F1E8] transition font-mono"
-            >
-              P.1203 Benchmark Preview →
-            </button>
-          )}
-        </div>
-      </header>
-
-      {/* Main Content */}
-      <main className="max-w-6xl w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 py-10 items-start">
-        {/* Left Editorial Narrative */}
-        <section className="lg:col-span-7 space-y-6">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#161616] border border-[#292929] text-[10px] font-mono uppercase tracking-widest text-[#C8A45D]">
-            <Sparkles className="w-3 h-3" />
-            <span>From Anomaly to Action — Autonomously</span>
-          </div>
-
-          <h1 className="text-4xl sm:text-5xl font-display font-bold leading-tight text-[#F5F1E8]">
-            StudioPulse doesn&apos;t just show what&apos;s wrong.{' '}
-            <span className="text-[#C8A45D]">It investigates why.</span>
-          </h1>
-
-          <p className="text-sm sm:text-base text-[#A7A29A] leading-relaxed max-w-2xl">
-            Universal Data &amp; Video Intelligence Platform with tenant-isolated personal and
-            shared team workspaces, real statistical &amp; predictive analytics, ITU-T P.1203 media QoE,
-            and evidence-grounded AI investigations.
-          </p>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
-            <div className="p-4 rounded-xl bg-[#111111] border border-[#292929] space-y-1.5">
-              <span className="text-[10px] font-mono text-[#C8A45D] uppercase">
-                Data Intelligence
-              </span>
-              <p className="text-xs text-[#F5F1E8] font-semibold">CSV, XLSX, JSON &amp; Parquet</p>
-              <p className="text-[11px] text-[#A7A29A]">
-                Inferential tests, multiple regression, clustering &amp; forecasting.
-              </p>
-            </div>
-            <div className="p-4 rounded-xl bg-[#111111] border border-[#292929] space-y-1.5">
-              <span className="text-[10px] font-mono text-[#3FAF7A] uppercase">
-                Video &amp; QoE
-              </span>
-              <p className="text-xs text-[#F5F1E8] font-semibold">ITU-T P.1203 &amp; Transcripts</p>
-              <p className="text-[11px] text-[#A7A29A]">
-                Scene boundaries, keyframes, telemetry &amp; official MOS provenance.
-              </p>
-            </div>
-            <div className="p-4 rounded-xl bg-[#111111] border border-[#292929] space-y-1.5">
-              <span className="text-[10px] font-mono text-[#E1C27A] uppercase">
-                Tenant Security
-              </span>
-              <p className="text-xs text-[#F5F1E8] font-semibold">PostgreSQL RLS + RBAC</p>
-              <p className="text-[11px] text-[#A7A29A]">
-                HttpOnly cookie sessions, CSRF protection &amp; immutable audit logs.
-              </p>
-            </div>
-          </div>
-
-          {!authBackendAvailable && (
-            <div className="p-4 rounded-xl bg-[#351416]/70 border border-[#9E2F2F] text-xs text-[#F5F1E8] flex items-start gap-3">
-              <AlertTriangle className="w-4 h-4 text-[#C84A4A] shrink-0 mt-0.5" />
-              <div>
-                <p className="font-semibold">PostgreSQL Authentication Backend Unavailable</p>
-                <p className="text-[#A7A29A] mt-0.5">
-                  Configure <code>DATABASE_URL</code> and run PostgreSQL migrations v1–v8 for
-                  multi-tenant sign-in, or use P.1203 Benchmark Preview for local read-only demo views.
-                </p>
-              </div>
-            </div>
-          )}
-        </section>
-
-        {/* Right Auth Panel */}
-        <section className="lg:col-span-5 surface-card p-6 sm:p-7 space-y-5 shadow-2xl">
-          <div className="flex flex-wrap gap-1.5 border-b border-[#292929] pb-4 text-[11px] font-mono">
-            {(
-              [
-                ['login', 'Sign In'],
-                ['register', 'Sign Up'],
-                ['verify-email', 'Verify'],
-                ['forgot-password', 'Recover']
-              ] as const
-            ).map(([tab, label]) => (
-              <button
-                key={tab}
-                type="button"
-                onClick={() => {
-                  resetMessages();
-                  setMode(tab);
-                }}
-                className={`px-3 py-1.5 rounded-lg border transition ${
-                  mode === tab || (mode === 'landing' && tab === 'login') || (mode === 'reset-password' && tab === 'forgot-password')
-                    ? 'bg-[#181412] border-[#C8A45D] text-[#E1C27A] font-semibold'
-                    : 'bg-[#0D0D0D] border-[#292929] text-[#A7A29A] hover:text-[#F5F1E8]'
-                }`}
-              >
-                {label}
-              </button>
+    <div className="min-h-screen bg-[#080808] text-[#F5F1E8] grid lg:grid-cols-2">
+      <aside className="relative overflow-hidden flex flex-col justify-between p-6 sm:p-10 lg:p-16 lg:border-r border-white/10 lg:bg-[radial-gradient(ellipse_at_bottom_left,#392915,transparent_75%)]">
+        <StudioPulseLogo size="md" showSubtitle={false} />
+        <div className="hidden lg:block">
+          <div aria-hidden="true" className="flex h-44 items-center gap-1 mb-10">
+            {Array.from({ length: 72 }, (_, i) => (
+              <span key={i} className="flex-1 rounded-full bg-gradient-to-b from-[#F6DA9F] to-[#93672B]"
+                style={{ height: 4 + Math.sin(i / 22.6) ** 2 * (24 + 120 * Math.cos(i / 5) ** 4) }} />
             ))}
           </div>
-
+          <h1 className="font-display text-5xl leading-tight">Explore your videos.<br /><em className="text-[#E1C27A]">Understand the signals.</em></h1>
+        </div>
+        {onExploreDemo && <button type="button" disabled={isSubmitting} onClick={onExploreDemo}
+          className="hidden lg:flex items-center gap-2 text-sm text-[#D6C6AC] hover:underline">
+          Explore the P.1203 sample dataset <ArrowRight size={16} />
+        </button>}
+      </aside>
+      <main className="flex items-center justify-center px-6 pb-12 lg:py-12">
+        <section className="w-full max-w-md space-y-6 [&_input]:text-sm [&_input]:py-3 [&_button]:cursor-pointer [&_button:disabled]:cursor-wait [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-[#E1C27A]">
+          {(signingIn || mode === 'register') && <>
+            <h2 className="text-3xl font-semibold tracking-tight">{signingIn ? 'Welcome back' : 'Create your account'}</h2>
+            <div role="group" aria-label="Workspace type" className="flex rounded-xl bg-[#161616] p-1 border border-white/10">
+              {[false, true].map(team => (
+                <button key={String(team)} type="button" aria-pressed={team === company} disabled={isSubmitting}
+                  onClick={() => setCompany(team)}
+                  className={`flex flex-1 items-center justify-center gap-2 rounded-lg py-3 text-sm font-semibold ${team === company ? 'bg-[#302718] text-[#F4D69A]' : 'text-[#B7B3AA]'}`}>
+                  {team ? <Building2 size={17}/> : <UserRound size={17}/>} {team ? 'Company' : 'Personal'}
+                </button>
+              ))}
+            </div>
+            <p className="text-sm text-[#BBB6AD]">{company ? 'Sign in with your own email to open, join or create a company workspace.' : 'Access your private projects and video analyses.'}</p>
+          </>}
+          {!authBackendAvailable && <p role="alert">Sign-in is temporarily unavailable. Please try again later.</p>}
           {sessionExpiredBanner && (
             <div className="p-3 rounded-lg bg-[#351416]/70 border border-[#C84A4A]/50 text-xs text-[#F5F1E8] flex items-start gap-2">
               <AlertTriangle className="w-4 h-4 text-[#C84A4A] shrink-0 mt-0.5" />
@@ -319,19 +232,12 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
 
           {(mode === 'landing' || mode === 'login') && (
             <form onSubmit={handleLogin} className="space-y-4">
-              <div>
-                <h2 className="text-lg font-display font-bold text-[#F5F1E8]">
-                  Sign in to StudioPulse
-                </h2>
-                <p className="text-xs text-[#A7A29A] mt-0.5">
-                  Authenticated via HttpOnly PostgreSQL server session cookies.
-                </p>
-              </div>
+
 
               <label className="block space-y-1.5 text-xs">
                 <span className="text-[#A7A29A] font-mono">Email Address</span>
                 <div className="relative">
-                  <Mail className="w-4 h-4 text-[#6F6A63] absolute left-3 top-2.5" />
+                  <Mail className="w-4 h-4 text-[#6F6A63] absolute left-3 top-3.5" />
                   <input
                     type="email"
                     required
@@ -346,16 +252,20 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
               <label className="block space-y-1.5 text-xs">
                 <span className="text-[#A7A29A] font-mono">Password</span>
                 <div className="relative">
-                  <Lock className="w-4 h-4 text-[#6F6A63] absolute left-3 top-2.5" />
+                  <Lock className="w-4 h-4 text-[#6F6A63] absolute left-3 top-3.5" />
                   <input
-                    type="password"
+                    type={visible ? 'text' : 'password'}
+                    autoComplete="current-password"
                     required
                     minLength={12}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Minimum 12 characters"
-                    className="w-full bg-[#0D0D0D] border border-[#292929] focus:border-[#C8A45D] rounded-lg pl-9 pr-3 py-2 text-xs text-[#F5F1E8] outline-none"
+                    placeholder="Enter your password"
+                    className="w-full bg-[#0D0D0D] border border-[#292929] focus:border-[#C8A45D] rounded-lg pl-9 pr-12 py-2 text-xs text-[#F5F1E8] outline-none"
                   />
+                  <button type="button" aria-label={visible ? 'Hide password' : 'Show password'} className="absolute right-3 top-3 text-[#C8A45D]" onClick={() => setVisible(!visible)}>
+                    {visible ? <EyeOff size={18}/> : <Eye size={18}/>}
+                  </button>
                 </div>
               </label>
 
@@ -372,8 +282,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    resetMessages();
-                    setMode('forgot-password');
+                    changeMode('forgot-password');
                   }}
                   className="hover:text-[#C8A45D] transition"
                 >
@@ -382,8 +291,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    resetMessages();
-                    setMode('register');
+                    changeMode('register');
                   }}
                   className="hover:text-[#C8A45D] transition"
                 >
@@ -395,14 +303,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
 
           {mode === 'register' && (
             <form onSubmit={handleRegister} className="space-y-4">
-              <div>
-                <h2 className="text-lg font-display font-bold text-[#F5F1E8]">
-                  Create StudioPulse Account
-                </h2>
-                <p className="text-xs text-[#A7A29A] mt-0.5">
-                  Automatically provisions your private personal workspace and default project.
-                </p>
-              </div>
+
 
               <label className="block space-y-1.5 text-xs">
                 <span className="text-[#A7A29A] font-mono">Display Name</span>
@@ -431,7 +332,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
               <label className="block space-y-1.5 text-xs">
                 <span className="text-[#A7A29A] font-mono">Password (min 12 chars)</span>
                 <input
-                  type="password"
+                  type="password" autoComplete="new-password"
                   required
                   minLength={12}
                   value={password}
@@ -489,7 +390,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                   required
                   value={token}
                   onChange={(e) => setToken(e.target.value)}
-                  placeholder="Paste opaque verification token"
+                  placeholder="Paste verification token"
                   className="w-full bg-[#0D0D0D] border border-[#292929] focus:border-[#C8A45D] rounded-lg px-3 py-2 text-xs font-mono text-[#F5F1E8] outline-none"
                 />
               </label>
@@ -512,7 +413,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                   Reset Password
                 </h2>
                 <p className="text-xs text-[#A7A29A] mt-0.5">
-                  Request a single-use password reset token. Response is enumeration-safe.
+                  Enter your email to request a password reset code.
                 </p>
               </div>
 
@@ -540,8 +441,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  resetMessages();
-                  setMode('reset-password');
+                  changeMode('reset-password');
                 }}
                 className="text-[11px] font-mono text-[#C8A45D] hover:underline"
               >
@@ -568,7 +468,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                   required
                   value={token}
                   onChange={(e) => setToken(e.target.value)}
-                  placeholder="Paste opaque reset token"
+                  placeholder="Paste reset token"
                   className="w-full bg-[#0D0D0D] border border-[#292929] focus:border-[#C8A45D] rounded-lg px-3 py-2 text-xs font-mono text-[#F5F1E8] outline-none"
                 />
               </label>
@@ -576,7 +476,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
               <label className="block space-y-1.5 text-xs">
                 <span className="text-[#A7A29A] font-mono">New Password (min 12 chars)</span>
                 <input
-                  type="password"
+                  type="password" autoComplete="new-password"
                   required
                   minLength={12}
                   value={newPassword}
@@ -595,13 +495,13 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
               </button>
             </form>
           )}
+          <div className="flex flex-wrap gap-5 text-sm text-[#E1C27A]">
+            {!signingIn && <button disabled={isSubmitting} onClick={() => changeMode('login')}>Back to sign in</button>}
+            {signingIn && <button disabled={isSubmitting} onClick={() => changeMode('verify-email')}>Verify email</button>}
+            {onExploreDemo && <button disabled={isSubmitting} className="lg:hidden" onClick={onExploreDemo}>Explore sample data</button>}
+          </div>
         </section>
       </main>
-
-      <footer className="max-w-6xl w-full mx-auto border-t border-[#292929] pt-4 text-[11px] font-mono text-[#6F6A63] flex flex-wrap justify-between gap-2">
-        <span>StudioPulse AI • Multi-Tenant Data &amp; Video Intelligence</span>
-        <span>Cookie Auth • Strict CSRF • PostgreSQL RLS • ITU-T P.1203</span>
-      </footer>
     </div>
   );
 };
