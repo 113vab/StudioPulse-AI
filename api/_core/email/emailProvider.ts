@@ -18,7 +18,7 @@ export interface OutboxEmailRecord {
 
 export interface EmailSendResult {
   dispatched: boolean;
-  provider: 'resend' | 'dev_outbox';
+  provider: 'gmail' | 'resend' | 'dev_outbox';
   messageId: string;
 }
 
@@ -35,7 +35,7 @@ export class EmailDeliveryError extends Error {
 }
 
 export interface AuthEmailProvider {
-  readonly name: 'resend' | 'dev_outbox' | 'unconfigured';
+  readonly name: 'gmail' | 'resend' | 'dev_outbox' | 'unconfigured';
   isConfigured(): boolean;
   sendVerificationEmail(params: {
     to: string;
@@ -304,21 +304,11 @@ class DevOutboxEmailProvider implements AuthEmailProvider {
   }
 }
 
-export class ResendEmailProvider implements AuthEmailProvider {
-  readonly name = 'resend' as const;
-  private readonly apiKey: string;
-  private readonly fromEmail: string;
-  private readonly fetchImpl: typeof fetch;
-
-  constructor(options: { apiKey: string; fromEmail: string; fetchImpl?: typeof fetch }) {
-    this.apiKey = options.apiKey;
-    this.fromEmail = options.fromEmail;
-    this.fetchImpl = options.fetchImpl ?? fetch;
-  }
-
-  isConfigured(): boolean {
-    return Boolean(this.apiKey && this.fromEmail);
-  }
+type Message = { to: string; subject: string; text: string; html: string };
+abstract class TransactionalEmailProvider implements AuthEmailProvider {
+  abstract readonly name: 'resend' | 'gmail';
+  abstract isConfigured(): boolean;
+  protected abstract deliver(mail: Message, kind: EmailKind, correlationId?: string): Promise<EmailSendResult>;
 
   private async dispatch(
     kind: EmailKind,
@@ -350,47 +340,7 @@ export class ResendEmailProvider implements AuthEmailProvider {
     const code = params.otp && /^\d{6}$/.test(params.otp) ? params.otp : null;
     const codeText = code ? `Your StudioPulse code: ${code}\nValid for 10 minutes. Never share this code.\n\n` : '';
     const codeHtml = code ? `<p>Your StudioPulse code</p><p style="font-size:32px;letter-spacing:6px;font-weight:bold">${code}</p><p>Valid for 10 minutes. Never share this code.</p>` : '';
-    const response = await this.fetchImpl('https://api.resend.com/emails', {
-      method: 'POST',
-      signal: AbortSignal.timeout(10000),
-      headers: {
-        Authorization: `Bearer ${this.apiKey}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        from: this.fromEmail,
-        to: [params.to],
-        subject,
-        text: codeText + text,
-        html: codeHtml + html
-      })
-    });
-
-    if (!response.ok) {
-      globalLogger.error('auth.email.resend_failed', {
-        correlationId: params.correlationId,
-        status: response.status,
-        errorCode: 'EMAIL_DELIVERY_FAILED',
-        details: { kind }
-      });
-      throw new EmailDeliveryError(
-        'EMAIL_DELIVERY_FAILED',
-        'Transactional email delivery failed.',
-        503
-      );
-    }
-
-    const body = (await response.json().catch(() => ({}))) as { id?: string };
-    const messageId = typeof body.id === 'string' && body.id ? body.id : `resend_${crypto.randomUUID()}`;
-    globalLogger.info('auth.email.resend_dispatched', {
-      correlationId: params.correlationId,
-      details: { provider: this.name, kind, messageId }
-    });
-    return {
-      dispatched: true,
-      provider: this.name,
-      messageId
-    };
+    return this.deliver({ to: params.to, subject, text: codeText + text, html: codeHtml + html }, kind, params.correlationId);
   }
 
   async sendVerificationEmail(params: {
@@ -440,6 +390,109 @@ export class ResendEmailProvider implements AuthEmailProvider {
   }
 }
 
+export class ResendEmailProvider extends TransactionalEmailProvider {
+  readonly name = 'resend' as const;
+  private readonly apiKey: string;
+  private readonly fromEmail: string;
+  private readonly fetchImpl: typeof fetch;
+
+  constructor(options: { apiKey: string; fromEmail: string; fetchImpl?: typeof fetch }) {
+    super();
+    this.apiKey = options.apiKey;
+    this.fromEmail = options.fromEmail;
+    this.fetchImpl = options.fetchImpl ?? fetch;
+  }
+
+  isConfigured(): boolean {
+    return Boolean(this.apiKey && this.fromEmail);
+  }
+
+  protected async deliver(mail: Message, kind: EmailKind, correlationId?: string): Promise<EmailSendResult> {
+    const response = await this.fetchImpl('https://api.resend.com/emails', {
+      method: 'POST',
+      signal: AbortSignal.timeout(10000),
+      headers: {
+        Authorization: `Bearer ${this.apiKey}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        from: this.fromEmail,
+        to: [mail.to],
+        subject: mail.subject,
+        text: mail.text,
+        html: mail.html
+      })
+    });
+
+    if (!response.ok) {
+      globalLogger.error('auth.email.resend_failed', {
+        correlationId,
+        status: response.status,
+        errorCode: 'EMAIL_DELIVERY_FAILED',
+        details: { kind }
+      });
+      throw new EmailDeliveryError(
+        'EMAIL_DELIVERY_FAILED',
+        'Transactional email delivery failed.',
+        503
+      );
+    }
+
+    const body = (await response.json().catch(() => ({}))) as { id?: string };
+    const messageId = typeof body.id === 'string' && body.id ? body.id : `resend_${crypto.randomUUID()}`;
+    globalLogger.info('auth.email.resend_dispatched', {
+      correlationId,
+      details: { provider: this.name, kind, messageId }
+    });
+    return {
+      dispatched: true,
+      provider: this.name,
+      messageId
+    };
+  }
+
+}
+export class GmailEmailProvider extends TransactionalEmailProvider {
+  readonly name = 'gmail' as const;
+  private readonly user: string;
+  private readonly pass: string;
+
+  constructor(user: string, password: string) {
+    super();
+    this.user = user.trim();
+    this.pass = password.replace(/\s/g, '');
+  }
+
+  isConfigured() {
+    return /^[a-z0-9._+-]+@gmail\.com$/i.test(this.user) && /^[a-z0-9]{16}$/i.test(this.pass);
+  }
+
+  protected async deliver(mail: Message, kind: EmailKind, correlationId?: string): Promise<EmailSendResult> {
+    try {
+      if (!this.isConfigured() || /[\s,;<>]/.test(mail.to)) throw new Error('Invalid mail settings');
+      const { createTransport } = await import('nodemailer');
+      const smtp = createTransport({
+        host: 'smtp.gmail.com', port: 465, secure: true,
+        auth: { user: this.user, pass: this.pass },
+        connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 15000,
+        disableFileAccess: true, disableUrlAccess: true
+      });
+      const info = await smtp.sendMail({
+        ...mail, from: { name: 'StudioPulse AI', address: this.user },
+        to: [{ name: '', address: mail.to }]
+      });
+      if (info.accepted.length !== 1) throw new Error('Recipient rejected');
+      return { dispatched: true, provider: this.name, messageId: info.messageId };
+    } catch (error) {
+      const authFailed = (error as { code?: string })?.code === 'EAUTH';
+      globalLogger.error('auth.email.gmail_failed', {
+        correlationId, errorCode: authFailed ? 'GMAIL_AUTH_FAILED' : 'EMAIL_DELIVERY_FAILED', details: { kind }
+      });
+      throw new EmailDeliveryError('EMAIL_DELIVERY_FAILED', 'Transactional email delivery failed.');
+    }
+  }
+}
+
 class UnconfiguredEmailProvider implements AuthEmailProvider {
   readonly name = 'unconfigured' as const;
 
@@ -450,7 +503,7 @@ class UnconfiguredEmailProvider implements AuthEmailProvider {
   private fail(): never {
     throw new EmailDeliveryError(
       'EMAIL_PROVIDER_NOT_CONFIGURED',
-      'Email delivery is not configured. Check the Resend sender and API key.',
+      'Email delivery is not configured. Check the selected email provider.',
       503
     );
   }
@@ -494,6 +547,12 @@ export function resolveAuthEmailProvider(): AuthEmailProvider {
     return new DevOutboxEmailProvider();
   }
 
+  if (process.env.EMAIL_PROVIDER?.trim().toLowerCase() === 'gmail') {
+    const gmail = new GmailEmailProvider(process.env.GMAIL_USER ?? '', process.env.GMAIL_APP_PASSWORD ?? '');
+    if (!gmail.isConfigured()) return new UnconfiguredEmailProvider();
+    if (isProductionRuntime()) resolvePublicAppBaseUrl();
+    return gmail;
+  }
   const resendConfig = getResendConfig();
   if (isProductionRuntime()) {
     if (resendConfig) {
