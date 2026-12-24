@@ -38,6 +38,7 @@ interface PlatformContextValue {
   register: (input: { email: string; password: string; displayName: string }) => Promise<{
     registered: boolean;
     verificationRequired: boolean;
+    challenge: string;
   }>;
   logout: () => Promise<void>;
   dismissSession: () => void;
@@ -160,6 +161,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const res = await authApi.register(input);
       return {
         registered: res.accepted,
+        challenge: res.challenge,
         verificationRequired: res.emailVerificationRequired
       };
     },

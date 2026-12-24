@@ -3,7 +3,7 @@
 @layer base {
   :root {
     --font-sans: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-    --font-heading: 'Plus Jakarta Sans', sans-serif;
+    --font-heading: var(--font-sans);
     --font-display: 'Playfair Display', Georgia, serif;
     --font-mono: 'JetBrains Mono', monospace;
 

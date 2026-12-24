@@ -1,3 +1,4 @@
+import { deriveEmailToken, issueEmailCode, OTP_TTL_MS, type Purpose } from './emailOtp.ts';
 import crypto from 'node:crypto';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { getGlobalPostgresDb, PostgresDatabaseError, type PostgresDatabase } from '../db/postgresDb.ts';
@@ -53,8 +54,8 @@ import {
 } from './sessions.ts';
 
 export const AUTH_TOKEN_POLICY = {
-  verificationTtlMs: 24 * 60 * 60 * 1000,
-  passwordResetTtlMs: 60 * 60 * 1000
+  verificationTtlMs: OTP_TTL_MS,
+  passwordResetTtlMs: OTP_TTL_MS
 } as const;
 
 const EMAIL_FORMAT_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -148,12 +149,9 @@ function normalizeRawOneTimeToken(rawToken: unknown): string | null {
   return trimmed;
 }
 
-function generateOneTimeToken(): { rawToken: string; tokenHash: string } {
-  const rawToken = crypto.randomBytes(32).toString('base64url');
-  return {
-    rawToken,
-    tokenHash: hashSessionToken(rawToken)
-  };
+function generateOneTimeToken(purpose: Purpose) {
+  const data = issueEmailCode(purpose);
+  return { ...data, tokenHash: hashSessionToken(data.rawToken) };
 }
 
 function applyRateLimitResponseHeaders(res: VercelResponse, rl: AuthRateLimitCheckResult): void {
@@ -279,7 +277,7 @@ export async function handleRegister(
     assertRateLimitAllowed(res, rl);
 
     const passwordHash = await hashPassword(ctx.body.password as string);
-    const { rawToken: verifyRawToken, tokenHash: verifyTokenHash } = generateOneTimeToken();
+    const { rawToken: verifyRawToken, tokenHash: verifyTokenHash, otp, challenge } = generateOneTimeToken('verify_email');
     const verifyExpiresAt = new Date(Date.now() + AUTH_TOKEN_POLICY.verificationTtlMs);
     const wsSlug = `p-${crypto.randomBytes(8).toString('hex')}`;
     const projSlug = `default-${crypto.randomBytes(6).toString('hex')}`;
@@ -300,7 +298,7 @@ export async function handleRegister(
       await emailProvider.sendVerificationEmail({
         to: registered.email,
         displayName: registered.displayName,
-        rawToken: verifyRawToken,
+        rawToken: verifyRawToken, otp,
         expiresAt: verifyExpiresAt.toISOString(),
         correlationId: ctx.requestId
       });
@@ -327,6 +325,7 @@ export async function handleRegister(
       status: 202,
       body: {
         accepted: true,
+        challenge,
         emailVerificationRequired: true,
         message: 'If this email is eligible for registration, verification instructions have been sent.'
       }
@@ -372,6 +371,10 @@ export async function handleLogin(
         errorCode: 'INVALID_CREDENTIALS'
       });
       throw new ApiError(401, 'INVALID_CREDENTIALS', 'Invalid email or password.');
+    }
+
+    if (!account.emailVerified && process.env.ALLOW_UNVERIFIED_PERSONAL_LOGIN !== 'true') {
+      throw new ApiError(403, 'EMAIL_VERIFICATION_REQUIRED', 'Verify your email before signing in.');
     }
 
     const userAgent =
@@ -576,9 +579,9 @@ export async function handleVerifyEmailRequest(
     });
     assertRateLimitAllowed(res, rl);
 
+    const { rawToken, tokenHash, otp, challenge } = generateOneTimeToken('verify_email');
     if (identity) {
       if (!identity.emailVerified) {
-        const { rawToken, tokenHash } = generateOneTimeToken();
         const expiresAt = new Date(Date.now() + AUTH_TOKEN_POLICY.verificationTtlMs);
         await createEmailVerificationToken(db, {
           userId: identity.userId,
@@ -588,7 +591,7 @@ export async function handleVerifyEmailRequest(
         await emailProvider.sendVerificationEmail({
           to: identity.email,
           displayName: identity.displayName,
-          rawToken,
+          rawToken, otp,
           expiresAt: expiresAt.toISOString(),
           correlationId: ctx.requestId
         });
@@ -596,7 +599,6 @@ export async function handleVerifyEmailRequest(
     } else {
       const acct = await lookupLoginAccount(db, email);
       if (acct && acct.status === 'active' && !acct.emailVerified) {
-        const { rawToken, tokenHash } = generateOneTimeToken();
         const expiresAt = new Date(Date.now() + AUTH_TOKEN_POLICY.verificationTtlMs);
         const created = await createEmailVerificationToken(db, {
           userId: acct.userId,
@@ -606,7 +608,7 @@ export async function handleVerifyEmailRequest(
         await emailProvider.sendVerificationEmail({
           to: created.email,
           displayName: created.email.split('@')[0] || 'User',
-          rawToken,
+          rawToken, otp,
           expiresAt: created.expiresAt,
           correlationId: ctx.requestId
         });
@@ -617,6 +619,7 @@ export async function handleVerifyEmailRequest(
       status: 202,
       body: {
         accepted: true,
+        challenge,
         message: 'If the account is eligible for verification, a verification link has been sent.'
       }
     };
@@ -662,11 +665,17 @@ export async function handleVerifyEmailConfirm(
       flow: 'verify_email',
       req,
       clientIp: ctx.clientIp,
+      ...(typeof ctx.body.challenge === 'string' && /^[a-f0-9]{48}$/.test(ctx.body.challenge) ? {
+        accountIdentifier: ctx.body.challenge,
+        policyOverrides: { account: { bucket: 'auth_otp_verify_email', limit: 5, windowMs: OTP_TTL_MS } }
+      } : {}),
       correlationId: ctx.requestId
     });
     assertRateLimitAllowed(res, rl);
 
-    const rawToken = normalizeRawOneTimeToken(ctx.body.token);
+    const rawToken = ctx.body.otp === undefined
+      ? normalizeRawOneTimeToken(ctx.body.token)
+      : deriveEmailToken('verify_email', ctx.body.challenge, ctx.body.otp);
     if (!rawToken) {
       throw new ApiError(
         400,
@@ -755,7 +764,7 @@ export async function handlePasswordResetRequest(
     });
     assertRateLimitAllowed(res, rl);
 
-    const { rawToken, tokenHash } = generateOneTimeToken();
+    const { rawToken, tokenHash, otp, challenge } = generateOneTimeToken('password_reset');
     const expiresAt = new Date(Date.now() + AUTH_TOKEN_POLICY.passwordResetTtlMs);
 
     const issued = await createPasswordResetToken(db, {
@@ -769,7 +778,7 @@ export async function handlePasswordResetRequest(
       await emailProvider.sendPasswordResetEmail({
         to: email,
         displayName: issued.displayName || 'User',
-        rawToken,
+        rawToken, otp,
         expiresAt: issued.expiresAt,
         correlationId: ctx.requestId
       });
@@ -779,6 +788,7 @@ export async function handlePasswordResetRequest(
       status: 202,
       body: {
         accepted: true,
+        challenge,
         message: 'If an account matches that email, password reset instructions have been sent.'
       }
     };
@@ -824,11 +834,17 @@ export async function handlePasswordResetConfirm(
       flow: 'password_reset',
       req,
       clientIp: ctx.clientIp,
+      ...(typeof ctx.body.challenge === 'string' && /^[a-f0-9]{48}$/.test(ctx.body.challenge) ? {
+        accountIdentifier: ctx.body.challenge,
+        policyOverrides: { account: { bucket: 'auth_otp_password_reset', limit: 5, windowMs: OTP_TTL_MS } }
+      } : {}),
       correlationId: ctx.requestId
     });
     assertRateLimitAllowed(res, rl);
 
-    const rawToken = normalizeRawOneTimeToken(ctx.body.token);
+    const rawToken = ctx.body.otp === undefined
+      ? normalizeRawOneTimeToken(ctx.body.token)
+      : deriveEmailToken('password_reset', ctx.body.challenge, ctx.body.otp);
     if (!rawToken) {
       throw new ApiError(
         400,

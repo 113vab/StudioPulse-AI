@@ -363,6 +363,7 @@ describe('Phase 8B — Stage 8B.4: Workspace, Membership, Invitation & Project P
       DATABASE_URL: cluster.appUrl,
       PG_SSL: 'disable',
       NODE_ENV: 'test',
+      ALLOW_UNVERIFIED_PERSONAL_LOGIN: 'true', // exercise legacy unverified-user permissions
       CSRF_SECRET: 'phase8b4-test-csrf-signing-secret-at-least-32-chars',
       AUTH_RATE_LIMIT_PEPPER: 'phase8b4-test-rate-limit-pepper-at-least-32-chars',
       TRUST_PROXY: 'false'

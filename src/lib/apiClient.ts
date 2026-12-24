@@ -244,6 +244,7 @@ export const authApi = {
   }): Promise<{
     accepted: boolean;
     emailVerificationRequired: boolean;
+    challenge: string;
     message: string;
   }> {
     return apiRequest('/api/auth/register', {
@@ -283,7 +284,7 @@ export const authApi = {
     return res;
   },
 
-  async requestVerification(email?: string): Promise<{ accepted: boolean; message: string }> {
+  async requestVerification(email?: string): Promise<{ accepted: boolean; message: string; challenge: string }> {
     return apiRequest('/api/auth/verify-email/request', {
       method: 'POST',
       requireCsrf: Boolean(inMemoryCsrfToken),
@@ -291,25 +292,23 @@ export const authApi = {
     });
   },
 
-  async confirmVerification(token: string): Promise<{ verified: boolean }> {
+  async confirmVerification(token: string, code?: { challenge: string; otp: string }): Promise<{ verified: boolean }> {
     return apiRequest('/api/auth/verify-email/confirm', {
       method: 'POST',
       requireCsrf: Boolean(inMemoryCsrfToken),
-      body: { token }
+      body: code ?? { token }
     });
   },
 
-  async requestPasswordReset(email: string): Promise<{ accepted: boolean; message: string }> {
+  async requestPasswordReset(email: string): Promise<{ accepted: boolean; message: string; challenge: string }> {
     return apiRequest('/api/auth/password-reset/request', {
+      requireCsrf: Boolean(inMemoryCsrfToken),
       method: 'POST',
       body: { email }
     });
   },
 
-  async confirmPasswordReset(input: {
-    token: string;
-    newPassword: string;
-  }): Promise<{ resetCompleted: boolean; sessionsRevoked: number }> {
+  async confirmPasswordReset(input: { newPassword: string } & ({ token: string } | { otp: string; challenge: string })): Promise<{ resetCompleted: boolean; sessionsRevoked: number }> {
     return apiRequest('/api/auth/password-reset/confirm', {
       requireCsrf: Boolean(inMemoryCsrfToken),
       method: 'POST',

@@ -9,6 +9,7 @@ export interface OutboxEmailRecord {
   to: string;
   subject: string;
   rawToken: string;
+  otp?: string;
   actionUrl: string;
   expiresAt: string;
   createdAt: string;
@@ -40,6 +41,7 @@ export interface AuthEmailProvider {
     to: string;
     displayName: string;
     rawToken: string;
+    otp?: string;
     expiresAt: string;
     correlationId?: string;
   }): Promise<EmailSendResult>;
@@ -47,6 +49,7 @@ export interface AuthEmailProvider {
     to: string;
     displayName: string;
     rawToken: string;
+    otp?: string;
     expiresAt: string;
     correlationId?: string;
   }): Promise<EmailSendResult>;
@@ -56,6 +59,7 @@ export interface AuthEmailProvider {
     inviterName: string;
     role: string;
     rawToken: string;
+    otp?: string;
     expiresAt: string;
     correlationId?: string;
   }): Promise<EmailSendResult>;
@@ -205,6 +209,7 @@ class DevOutboxEmailProvider implements AuthEmailProvider {
       to: string;
       displayName: string;
       rawToken: string;
+      otp?: string;
       expiresAt: string;
       correlationId?: string;
       inviteMeta?: { workspaceName: string; inviterName: string; role: string };
@@ -231,6 +236,7 @@ class DevOutboxEmailProvider implements AuthEmailProvider {
       kind,
       to: params.to,
       subject,
+      otp: params.otp,
       rawToken: params.rawToken,
       actionUrl,
       expiresAt: params.expiresAt,
@@ -255,6 +261,7 @@ class DevOutboxEmailProvider implements AuthEmailProvider {
     to: string;
     displayName: string;
     rawToken: string;
+    otp?: string;
     expiresAt: string;
     correlationId?: string;
   }): Promise<EmailSendResult> {
@@ -265,6 +272,7 @@ class DevOutboxEmailProvider implements AuthEmailProvider {
     to: string;
     displayName: string;
     rawToken: string;
+    otp?: string;
     expiresAt: string;
     correlationId?: string;
   }): Promise<EmailSendResult> {
@@ -277,6 +285,7 @@ class DevOutboxEmailProvider implements AuthEmailProvider {
     inviterName: string;
     role: string;
     rawToken: string;
+    otp?: string;
     expiresAt: string;
     correlationId?: string;
   }): Promise<EmailSendResult> {
@@ -317,6 +326,7 @@ export class ResendEmailProvider implements AuthEmailProvider {
       to: string;
       displayName: string;
       rawToken: string;
+      otp?: string;
       expiresAt: string;
       correlationId?: string;
       inviteMeta?: { workspaceName: string; inviterName: string; role: string };
@@ -337,6 +347,9 @@ export class ResendEmailProvider implements AuthEmailProvider {
       params.inviteMeta
     );
 
+    const code = params.otp && /^\d{6}$/.test(params.otp) ? params.otp : null;
+    const codeText = code ? `Your StudioPulse code: ${code}\nValid for 10 minutes. Never share this code.\n\n` : '';
+    const codeHtml = code ? `<p>Your StudioPulse code</p><p style="font-size:32px;letter-spacing:6px;font-weight:bold">${code}</p><p>Valid for 10 minutes. Never share this code.</p>` : '';
     const response = await this.fetchImpl('https://api.resend.com/emails', {
       method: 'POST',
       signal: AbortSignal.timeout(10000),
@@ -348,8 +361,8 @@ export class ResendEmailProvider implements AuthEmailProvider {
         from: this.fromEmail,
         to: [params.to],
         subject,
-        text,
-        html
+        text: codeText + text,
+        html: codeHtml + html
       })
     });
 
@@ -384,6 +397,7 @@ export class ResendEmailProvider implements AuthEmailProvider {
     to: string;
     displayName: string;
     rawToken: string;
+    otp?: string;
     expiresAt: string;
     correlationId?: string;
   }): Promise<EmailSendResult> {
@@ -394,6 +408,7 @@ export class ResendEmailProvider implements AuthEmailProvider {
     to: string;
     displayName: string;
     rawToken: string;
+    otp?: string;
     expiresAt: string;
     correlationId?: string;
   }): Promise<EmailSendResult> {
@@ -406,6 +421,7 @@ export class ResendEmailProvider implements AuthEmailProvider {
     inviterName: string;
     role: string;
     rawToken: string;
+    otp?: string;
     expiresAt: string;
     correlationId?: string;
   }): Promise<EmailSendResult> {

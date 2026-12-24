@@ -2,17 +2,7 @@ import React, { useState } from 'react';
 import { ApiClientError, authApi } from '../../lib/apiClient';
 import { usePlatform } from '../../context/PlatformContext';
 import { StudioPulseLogo } from '../common/StudioPulseLogo';
-import {
-  AlertTriangle,
-  ArrowRight,
-  CheckCircle2,
-  KeyRound,
-  Lock,
-  Mail,
-  ShieldCheck,
-  Building2, UserRound, Eye, EyeOff,
-  UserPlus
-} from 'lucide-react';
+import { ArrowRight, Building2, UserRound, Eye, EyeOff, MailCheck } from 'lucide-react';
 
 export type AuthMode =
   | 'landing'
@@ -38,141 +28,99 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
   const { login, register, authBackendAvailable, sessionExpiredBanner, clearSessionExpiredBanner } =
     usePlatform();
 
-  const [mode, setMode] = useState<AuthMode>(initialMode);
+  const [mode, setMode] = useState<AuthMode>(initialMode === 'landing' ? 'login' : initialMode);
   const [company, setCompany] = useState(false);
   const [visible, setVisible] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [token, setToken] = useState(initialToken);
-  const [newPassword, setNewPassword] = useState('');
+  const [challenge, setChallenge] = useState('');
+  const [otp, setOtp] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [isSubmitting, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [wait, setWait] = useState(0);
+  const loginPage = mode === 'login';
+  const signup = mode === 'register';
+  const verify = mode === 'verify-email';
+  const reset = mode === 'reset-password';
+  const proof = Boolean(token || challenge);
+  const needsCode = (verify || reset) && !token && Boolean(challenge);
+  const creatingPassword = signup || reset;
+  const field = 'w-full rounded-xl border border-white/20 bg-white/[.035] px-4 py-3 text-base text-[#FAF6ED] placeholder:text-[#898581] focus:border-[#E1C27A] focus:outline-none';
+  const link = 'text-[#E1C27A] hover:underline font-medium';
+  const title = loginPage ? 'Welcome back' : signup ? 'Create your account' : verify ? 'Verify your email' : reset ? 'Choose a new password' : 'Forgot your password?';
+  const action = loginPage ? 'Sign in' : signup ? 'Create account' : verify && proof ? 'Verify email' : reset ? 'Reset password' : 'Send code';
 
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  React.useEffect(() => {
+    if (wait <= 0) return;
+    const timer = window.setTimeout(() => setWait(w => Math.max(0, w - 1)), 1000);
+    return () => window.clearTimeout(timer);
+  }, [wait]);
 
-  const resetMessages = () => {
-    setErrorMsg(null);
-    setSuccessMsg(null);
-    clearSessionExpiredBanner();
-  };
-
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    resetMessages();
-    setIsSubmitting(true);
-    try {
-      await login(email, password);
-      onAuthenticated?.(company);
-    } catch (err) {
-      if (err instanceof ApiClientError) {
-        setErrorMsg(err.message);
-      } else {
-        setErrorMsg('Unable to sign in right now. Verify connection and try again.');
-      }
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleRegister = async (e: React.FormEvent) => {
-    e.preventDefault();
-    resetMessages();
-    setIsSubmitting(true);
-    try {
-      const res = await register({ email, password, displayName });
-      setPassword('');
-      setVisible(false);
-      if (res.verificationRequired) {
-        setSuccessMsg(
-          'If your account is eligible, open the verification link in your email. Already registered? Sign in or request a new link.'
-        );
-        setMode('verify-email');
-      } else {
-        setSuccessMsg('Registration succeeded. You may now sign in.');
-        setMode('login');
-      }
-    } catch (err) {
-      setErrorMsg(err instanceof ApiClientError ? err.message : 'Unable to register account.');
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleVerifyRequest = async () => {
-    resetMessages();
-    setIsSubmitting(true);
-    try {
-      const res = await authApi.requestVerification(email || undefined);
-      setSuccessMsg(res.message);
-    } catch (err) {
-      setErrorMsg(
-        err instanceof ApiClientError ? err.message : 'Failed to request verification email.'
-      );
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleVerifyConfirm = async (e: React.FormEvent) => {
-    e.preventDefault();
-    resetMessages();
-    setIsSubmitting(true);
-    try {
-      await authApi.confirmVerification(token);
-      setSuccessMsg('Email verified successfully. You can sign in and accept shared workspace invites.');
-      setToken('');
-      setMode('login');
-    } catch (err) {
-      setErrorMsg(err instanceof ApiClientError ? err.message : 'Verification failed.');
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleForgotPassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    resetMessages();
-    setIsSubmitting(true);
-    try {
-      const res = await authApi.requestPasswordReset(email);
-      setSuccessMsg(res.message);
-      setMode('reset-password');
-    } catch (err) {
-      setErrorMsg(err instanceof ApiClientError ? err.message : 'Password reset request failed.');
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleResetConfirm = async (e: React.FormEvent) => {
-    e.preventDefault();
-    resetMessages();
-    setIsSubmitting(true);
-    try {
-      const res = await authApi.confirmPasswordReset({ token, newPassword });
-      setSuccessMsg(
-        `Password updated cleanly (${res.sessionsRevoked} prior session(s) revoked). Please sign in.`
-      );
-      setToken('');
-      setNewPassword('');
-      setMode('login');
-    } catch (err) {
-      setErrorMsg(err instanceof ApiClientError ? err.message : 'Password reset failed.');
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const signingIn = mode === 'landing' || mode === 'login';
-  const changeMode = (next: AuthMode) => {
-    resetMessages();
-    setVisible(false);
-    setToken('');
-    setPassword('');
-    setNewPassword('');
+  function go(next: AuthMode, message = '') {
     setMode(next);
-  };
+    setOtp('');
+    setToken('');
+    setChallenge('');
+    setPassword('');
+    setConfirm('');
+    setVisible(false);
+    setError('');
+    setNotice(message);
+    clearSessionExpiredBanner();
+  }
+
+  function promptCode(next: 'verify-email' | 'reset-password', id: string) {
+    go(next, 'If eligible, you’ll receive a 6-digit code and a link. Use either within 10 minutes.');
+    setChallenge(id);
+    setWait(60);
+  }
+
+  async function run(resend = false) {
+    if (isSubmitting) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    const address = email.trim();
+    try {
+      if (creatingPassword && !resend && password !== confirm) {
+        setError('Passwords do not match.');
+        return;
+      }
+      if (loginPage) {
+        await login(address, password);
+        onAuthenticated?.(company);
+      } else if (signup) {
+        const result = await register({ displayName: displayName.trim(), email: address, password });
+        if (result.verificationRequired) promptCode('verify-email', result.challenge);
+        else go('login', 'You can now sign in.');
+      } else if (resend || !proof) {
+        const result = verify ? await authApi.requestVerification(address) : await authApi.requestPasswordReset(address);
+        promptCode(verify ? 'verify-email' : 'reset-password', result.challenge);
+      } else if (verify) {
+        await authApi.confirmVerification(token, token ? undefined : { otp, challenge });
+        go('login', 'Email verified. Sign in to continue.');
+      } else {
+        await authApi.confirmPasswordReset(token ? { token, newPassword: password } : { otp, challenge, newPassword: password });
+        go('login', 'Password updated. Sign in with your new password.');
+      }
+    } catch (err) {
+      if (err instanceof ApiClientError && err.code === 'EMAIL_VERIFICATION_REQUIRED') {
+        go('verify-email', 'Verify your email before signing in. Request a fresh code below.');
+      } else if (err instanceof ApiClientError && err.code === 'INVALID_OR_EXPIRED_TOKEN') {
+        setError('This code or link is invalid or expired. Check the most recent email or request a new code.');
+      } else if (err instanceof ApiClientError && err.status === 429) {
+        setError('Too many attempts. Please wait before trying again.');
+      } else {
+        setError(err instanceof ApiClientError ? err.message : 'Could not reach StudioPulse. Check your connection and try again.');
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <div className="min-h-screen bg-[#080808] text-[#F5F1E8] grid lg:grid-cols-2">
@@ -185,7 +133,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                 style={{ height: 4 + Math.sin(i / 22.6) ** 2 * (24 + 120 * Math.cos(i / 5) ** 4) }} />
             ))}
           </div>
-          <h1 className="font-display text-5xl leading-tight">Explore your videos.<br /><em className="text-[#E1C27A]">Understand the signals.</em></h1>
+          <h1 className="font-display text-5xl leading-tight">See where playback breaks.<br /><em className="text-[#E1C27A]">Find out why.</em></h1>
         </div>
         {onExploreDemo && <button type="button" disabled={isSubmitting} onClick={onExploreDemo}
           className="hidden lg:flex items-center gap-2 text-sm text-[#D6C6AC] hover:underline">
@@ -193,317 +141,75 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
         </button>}
       </aside>
       <main className="flex items-center justify-center px-6 pb-12 lg:py-12">
-        <section className="w-full max-w-md space-y-6 [&_input]:text-sm [&_input]:py-3 [&_button]:cursor-pointer [&_button:disabled]:cursor-wait [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-[#E1C27A]">
-          {(signingIn || mode === 'register') && <>
-            <h2 className="text-3xl font-semibold tracking-tight">{signingIn ? 'Welcome back' : 'Create your account'}</h2>
-            <div role="group" aria-label="Workspace type" className="flex rounded-xl bg-[#161616] p-1 border border-white/10">
-              {[false, true].map(team => (
-                <button key={String(team)} type="button" aria-pressed={team === company} disabled={isSubmitting}
+        <section className="w-full max-w-[420px] space-y-6 text-sm [&_button]:cursor-pointer [&_button:disabled]:opacity-60 [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-[#E1C27A]">
+          <header className="space-y-2">
+            {(verify || reset) && <MailCheck className="text-[#E1C27A] mb-4" size={30} />}
+            <h2 className="text-3xl font-semibold tracking-tight">{title}</h2>
+            <p className="text-[#BFBAB2] leading-relaxed break-words">
+              {loginPage || signup ? company ? 'Use your work email to join or create a company workspace.' : 'Access your private projects and video analyses.'
+                : needsCode ? email : token ? 'Your email link is ready. Confirm below to continue.'
+                : 'Enter your account email to receive a one-time code.'}
+            </p>
+          </header>
+          <form onSubmit={event => { event.preventDefault(); void run(); }} aria-busy={isSubmitting}>
+            <fieldset disabled={isSubmitting} className="space-y-5 min-w-0">
+              {(loginPage || signup) && <div className="flex p-1 bg-[#161616] rounded-xl border border-white/10" role="group" aria-label="Workspace type">
+                {[false, true].map(team => <button type="button" key={String(team)} aria-pressed={company === team}
                   onClick={() => setCompany(team)}
-                  className={`flex flex-1 items-center justify-center gap-2 rounded-lg py-3 text-sm font-semibold ${team === company ? 'bg-[#302718] text-[#F4D69A]' : 'text-[#B7B3AA]'}`}>
+                  className="flex flex-1 justify-center items-center gap-2 rounded-lg py-3 text-[#BDB8B0] aria-pressed:bg-[#33291A] aria-pressed:text-[#F4D69A]">
                   {team ? <Building2 size={17}/> : <UserRound size={17}/>} {team ? 'Company' : 'Personal'}
-                </button>
-              ))}
-            </div>
-            <p className="text-sm text-[#BBB6AD]">{company ? 'Sign in with your own email to open, join or create a company workspace.' : 'Access your private projects and video analyses.'}</p>
-          </>}
-          {!authBackendAvailable && <p role="alert">Sign-in is temporarily unavailable. Please try again later.</p>}
-          {sessionExpiredBanner && (
-            <div className="p-3 rounded-lg bg-[#351416]/70 border border-[#C84A4A]/50 text-xs text-[#F5F1E8] flex items-start gap-2">
-              <AlertTriangle className="w-4 h-4 text-[#C84A4A] shrink-0 mt-0.5" />
-              <span>{sessionExpiredBanner}</span>
-            </div>
-          )}
-
-          {errorMsg && (
-            <div
-              role="alert"
-              className="p-3 rounded-lg bg-[#351416] border border-[#C84A4A] text-xs text-[#F5F1E8] flex items-start gap-2"
-            >
-              <AlertTriangle className="w-4 h-4 text-[#C84A4A] shrink-0 mt-0.5" />
-              <span>{errorMsg}</span>
-            </div>
-          )}
-
-          {successMsg && (
-            <div className="p-3 rounded-lg bg-[#11261C] border border-[#3FAF7A]/60 text-xs text-[#F5F1E8] flex items-start gap-2">
-              <CheckCircle2 className="w-4 h-4 text-[#3FAF7A] shrink-0 mt-0.5" />
-              <span>{successMsg}</span>
-            </div>
-          )}
-
-          {(mode === 'landing' || mode === 'login') && (
-            <form onSubmit={handleLogin} className="space-y-4">
-
-
-              <label className="block space-y-1.5 text-xs">
-                <span className="text-[#A7A29A] font-mono">Email Address</span>
-                <div className="relative">
-                  <Mail className="w-4 h-4 text-[#6F6A63] absolute left-3 top-3.5" />
-                  <input
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="analyst@company.com"
-                    className="w-full bg-[#0D0D0D] border border-[#292929] focus:border-[#C8A45D] rounded-lg pl-9 pr-3 py-2 text-xs text-[#F5F1E8] outline-none"
-                  />
+                </button>)}
+              </div>}
+              {!authBackendAvailable && <p role="alert">Account services are temporarily unavailable.</p>}
+              {sessionExpiredBanner && <p role="status">{sessionExpiredBanner}</p>}
+              {notice && <p role="status" className="leading-relaxed text-[#D9C49A]">{notice}</p>}
+              {signup && <label className="block space-y-2"><span>Full name</span>
+                <input required autoComplete="name" name="name" maxLength={120} pattern=".*\S.*" className={field} value={displayName} onChange={e => setDisplayName(e.target.value)} />
+              </label>}
+              {!proof && <label className="block space-y-2"><span>{company ? 'Work email' : 'Email address'}</span>
+                <input required type="email" autoComplete="username" name="email" placeholder={company ? 'you@company.com' : 'you@example.com'} className={field} value={email} onChange={e => setEmail(e.target.value)} />
+              </label>}
+              {needsCode && <div className="space-y-2">
+                <label htmlFor="email-otp">6-digit code</label>
+                <input id="email-otp" type="text" required inputMode="numeric" pattern="[0-9]{6}" autoComplete="one-time-code" placeholder="000000"
+                  className={field + ' text-center font-mono tracking-[0.45em]'} value={otp}
+                  onChange={e => setOtp(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))} />
+                <div className="flex justify-between">
+                  <button type="button" className={link} onClick={() => go(verify ? 'verify-email' : 'forgot-password')}>Change email</button>
+                  <button type="button" disabled={wait > 0} className={link} onClick={() => void run(true)}>{wait ? `Resend in ${wait}s` : 'Resend code'}</button>
                 </div>
-              </label>
-
-              <label className="block space-y-1.5 text-xs">
-                <span className="text-[#A7A29A] font-mono">Password</span>
+              </div>}
+              {(loginPage || creatingPassword) && <div className="space-y-2">
+                <div className="flex justify-between">
+                  <label htmlFor="auth-pass">{reset ? 'New password' : 'Password'}</label>
+                  {loginPage && <button type="button" className={link} onClick={() => go('forgot-password')}>Forgot password?</button>}
+                </div>
                 <div className="relative">
-                  <Lock className="w-4 h-4 text-[#6F6A63] absolute left-3 top-3.5" />
-                  <input
-                    type={visible ? 'text' : 'password'}
-                    autoComplete="current-password"
-                    required
-                    minLength={12}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Enter your password"
-                    className="w-full bg-[#0D0D0D] border border-[#292929] focus:border-[#C8A45D] rounded-lg pl-9 pr-12 py-2 text-xs text-[#F5F1E8] outline-none"
-                  />
-                  <button type="button" aria-label={visible ? 'Hide password' : 'Show password'} className="absolute right-3 top-3 text-[#C8A45D]" onClick={() => setVisible(!visible)}>
+                  <input id="auth-pass" name="password" className={field + ' pr-12'} required type={visible ? 'text' : 'password'}
+                    minLength={creatingPassword ? 12 : undefined} maxLength={128} autoComplete={loginPage ? 'current-password' : 'new-password'}
+                    value={password} onChange={e => setPassword(e.target.value)} />
+                  <button type="button" className="absolute inset-y-0 right-0 px-4 text-[#C1BAAF]" aria-label={visible ? 'Hide passwords' : 'Show passwords'} onClick={() => setVisible(!visible)}>
                     {visible ? <EyeOff size={18}/> : <Eye size={18}/>}
                   </button>
                 </div>
-              </label>
-
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="w-full py-2.5 rounded-lg bg-[#C8A45D] hover:bg-[#E1C27A] disabled:opacity-50 text-[#070707] font-bold text-xs flex items-center justify-center gap-2 transition"
-              >
-                <span>{isSubmitting ? 'Signing in...' : 'Sign In'}</span>
-                <ArrowRight className="w-3.5 h-3.5" />
+                {creatingPassword && <p className="text-xs text-[#BFBAB2]">Use 12–128 characters. A unique passphrase works well.</p>}
+              </div>}
+              {creatingPassword && <label className="block space-y-2"><span>Confirm password</span>
+                <input className={field} required type={visible ? 'text' : 'password'} autoComplete="new-password" maxLength={128} value={confirm} onChange={e => setConfirm(e.target.value)} />
+              </label>}
+              {error && <p role="alert" className="text-[#FFADA5]">{error}</p>}
+              <button type="submit" className="flex items-center justify-center gap-2 bg-[#E1C27A] hover:bg-[#F2D598] text-[#181103] py-3.5 font-bold w-full rounded-xl">
+                {isSubmitting ? 'Please wait…' : action} <ArrowRight size={17}/>
               </button>
-
-              <div className="flex items-center justify-between text-[11px] text-[#A7A29A] pt-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    changeMode('forgot-password');
-                  }}
-                  className="hover:text-[#C8A45D] transition"
-                >
-                  Forgot password?
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    changeMode('register');
-                  }}
-                  className="hover:text-[#C8A45D] transition"
-                >
-                  Need an account? Sign up
-                </button>
+              {token && <button type="button" className={link} onClick={() => go(verify ? 'verify-email' : 'forgot-password')}>Request another code</button>}
+              <div className="text-center text-[#C1BAAF]">
+                {loginPage ? <>New to StudioPulse? <button type="button" className={link} onClick={() => go('register')}>Create account</button></>
+                  : <button type="button" className={link} onClick={() => go('login')}>Back to sign in</button>}
               </div>
-            </form>
-          )}
-
-          {mode === 'register' && (
-            <form onSubmit={handleRegister} className="space-y-4">
-
-
-              <label className="block space-y-1.5 text-xs">
-                <span className="text-[#A7A29A] font-mono">Display Name</span>
-                <input
-                  type="text"
-                  required
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                  placeholder="Alex Rivera"
-                  className="w-full bg-[#0D0D0D] border border-[#292929] focus:border-[#C8A45D] rounded-lg px-3 py-2 text-xs text-[#F5F1E8] outline-none"
-                />
-              </label>
-
-              <label className="block space-y-1.5 text-xs">
-                <span className="text-[#A7A29A] font-mono">Work or Personal Email</span>
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="alex@company.com"
-                  className="w-full bg-[#0D0D0D] border border-[#292929] focus:border-[#C8A45D] rounded-lg px-3 py-2 text-xs text-[#F5F1E8] outline-none"
-                />
-              </label>
-
-              <label className="block space-y-1.5 text-xs">
-                <span className="text-[#A7A29A] font-mono">Password (min 12 chars)</span>
-                <input
-                  type="password" autoComplete="new-password"
-                  required
-                  minLength={12}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Use a strong unique passphrase"
-                  className="w-full bg-[#0D0D0D] border border-[#292929] focus:border-[#C8A45D] rounded-lg px-3 py-2 text-xs text-[#F5F1E8] outline-none"
-                />
-              </label>
-
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="w-full py-2.5 rounded-lg bg-[#C8A45D] hover:bg-[#E1C27A] disabled:opacity-50 text-[#070707] font-bold text-xs flex items-center justify-center gap-2 transition"
-              >
-                <UserPlus className="w-3.5 h-3.5" />
-                <span>{isSubmitting ? 'Creating workspace...' : 'Create Account'}</span>
-              </button>
-            </form>
-          )}
-
-          {mode === 'verify-email' && (
-            <form onSubmit={handleVerifyConfirm} className="space-y-4">
-              <div>
-                <h2 className="text-lg font-display font-bold text-[#F5F1E8]">Verify Email</h2>
-                <p className="text-xs text-[#A7A29A] mt-0.5">
-                  {token ? 'Confirm below to verify your email.' : 'Open the link in your email or request a new one.'}
-                </p>
-              </div>
-
-              <label className="block space-y-1.5 text-xs">
-                <span className="text-[#A7A29A] font-mono">Account Email (for resend)</span>
-                <div className="flex gap-2">
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="alex@company.com"
-                    className="flex-1 bg-[#0D0D0D] border border-[#292929] focus:border-[#C8A45D] rounded-lg px-3 py-2 text-xs text-[#F5F1E8] outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleVerifyRequest}
-                    disabled={isSubmitting || !email}
-                    className="px-3 py-2 rounded-lg bg-[#161616] border border-[#292929] hover:border-[#C8A45D] text-xs font-mono text-[#E1C27A] disabled:opacity-50"
-                  >
-                    Resend
-                  </button>
-                </div>
-              </label>
-
-              <label className="block space-y-1.5 text-xs">
-                <span className="text-[#A7A29A] font-mono">Verification Token</span>
-                <input
-                  type="password"
-                  autoComplete="off"
-                  required
-                  value={token}
-                  onChange={(e) => setToken(e.target.value)}
-                  placeholder="Paste verification token"
-                  className="w-full bg-[#0D0D0D] border border-[#292929] focus:border-[#C8A45D] rounded-lg px-3 py-2 text-xs font-mono text-[#F5F1E8] outline-none"
-                />
-              </label>
-
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="w-full py-2.5 rounded-lg bg-[#3FAF7A] hover:bg-[#4ec58d] disabled:opacity-50 text-[#070707] font-bold text-xs flex items-center justify-center gap-2 transition"
-              >
-                <ShieldCheck className="w-3.5 h-3.5" />
-                <span>{isSubmitting ? 'Verifying...' : 'Confirm Verification'}</span>
-              </button>
-            </form>
-          )}
-
-          {mode === 'forgot-password' && (
-            <form onSubmit={handleForgotPassword} className="space-y-4">
-              <div>
-                <h2 className="text-lg font-display font-bold text-[#F5F1E8]">
-                  Reset Password
-                </h2>
-                <p className="text-xs text-[#A7A29A] mt-0.5">
-                  Enter your email to request a password reset code.
-                </p>
-              </div>
-
-              <label className="block space-y-1.5 text-xs">
-                <span className="text-[#A7A29A] font-mono">Account Email</span>
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="alex@company.com"
-                  className="w-full bg-[#0D0D0D] border border-[#292929] focus:border-[#C8A45D] rounded-lg px-3 py-2 text-xs text-[#F5F1E8] outline-none"
-                />
-              </label>
-
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="w-full py-2.5 rounded-lg bg-[#C8A45D] hover:bg-[#E1C27A] disabled:opacity-50 text-[#070707] font-bold text-xs flex items-center justify-center gap-2 transition"
-              >
-                <KeyRound className="w-3.5 h-3.5" />
-                <span>{isSubmitting ? 'Sending instructions...' : 'Send reset link'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  changeMode('reset-password');
-                }}
-                className="text-[11px] font-mono text-[#C8A45D] hover:underline"
-              >
-                Already have a reset token? Enter token →
-              </button>
-            </form>
-          )}
-
-          {mode === 'reset-password' && (
-            <form onSubmit={handleResetConfirm} className="space-y-4">
-              <div>
-                <h2 className="text-lg font-display font-bold text-[#F5F1E8]">
-                  Complete Password Reset
-                </h2>
-                <p className="text-xs text-[#A7A29A] mt-0.5">
-                  Revokes all active sessions upon completion.
-                </p>
-              </div>
-
-              <label className="block space-y-1.5 text-xs">
-                <span className="text-[#A7A29A] font-mono">Reset Token</span>
-                <input
-                  type="password"
-                  autoComplete="off"
-                  required
-                  value={token}
-                  onChange={(e) => setToken(e.target.value)}
-                  placeholder="Paste reset token"
-                  className="w-full bg-[#0D0D0D] border border-[#292929] focus:border-[#C8A45D] rounded-lg px-3 py-2 text-xs font-mono text-[#F5F1E8] outline-none"
-                />
-              </label>
-
-              <label className="block space-y-1.5 text-xs">
-                <span className="text-[#A7A29A] font-mono">New Password (min 12 chars)</span>
-                <input
-                  type="password" autoComplete="new-password"
-                  required
-                  minLength={12}
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="Enter new strong passphrase"
-                  className="w-full bg-[#0D0D0D] border border-[#292929] focus:border-[#C8A45D] rounded-lg px-3 py-2 text-xs text-[#F5F1E8] outline-none"
-                />
-              </label>
-
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="w-full py-2.5 rounded-lg bg-[#C8A45D] hover:bg-[#E1C27A] disabled:opacity-50 text-[#070707] font-bold text-xs transition"
-              >
-                {isSubmitting ? 'Updating password...' : 'Update Password & Revoke Sessions'}
-              </button>
-            </form>
-          )}
-          <div className="flex flex-wrap gap-5 text-sm text-[#E1C27A]">
-            {!signingIn && <button disabled={isSubmitting} onClick={() => changeMode('login')}>Back to sign in</button>}
-            {signingIn && <button disabled={isSubmitting} onClick={() => changeMode('verify-email')}>Verify email</button>}
-            {onExploreDemo && <button disabled={isSubmitting} className="lg:hidden" onClick={onExploreDemo}>{initialToken ? 'Return to StudioPulse' : 'Explore sample data'}</button>}
-          </div>
+              {loginPage && <button type="button" className="block mx-auto text-[#C1BAAF] hover:underline" onClick={() => go('verify-email')}>Verify an existing account</button>}
+            </fieldset>
+          </form>
+          {onExploreDemo && <button className="lg:hidden block mx-auto" onClick={onExploreDemo} disabled={isSubmitting}>{initialToken ? 'Return to StudioPulse' : 'Explore sample data'}</button>}
         </section>
       </main>
     </div>

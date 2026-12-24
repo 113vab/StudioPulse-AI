@@ -143,13 +143,15 @@ pq.write_table(pa.Table.from_pylist(rows), root / "journey.parquet", row_group_s
         });
         assert.equal(reg.status, 202);
 
-        // Step 2: Verify email via dev outbox single-use token
+        const registration = await reg.json() as { challenge: string };
+        assert.match(registration.challenge, /^[0-9a-f]{48}$/);
+        // Step 2: Confirm the same code the email provider receives.
         const verifyMail = getDevEmailOutbox().find((m) => m.to === email && m.kind === 'verify_email');
-        assert.ok(verifyMail);
+        assert.ok(verifyMail?.otp);
         const ver = await fetch(`${baseUrl}/api/auth/verify-email/confirm`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Origin: baseUrl, 'X-Real-Ip': ip },
-          body: JSON.stringify({ token: verifyMail.rawToken })
+          body: JSON.stringify({ challenge: registration.challenge, otp: verifyMail.otp })
         });
         assert.equal(ver.status, 200);
 

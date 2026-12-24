@@ -43,7 +43,7 @@ export interface ObservabilityMetricsSnapshot {
 const REQUEST_ID_REGEX = /^[A-Za-z0-9_.:-]{8,128}$/;
 
 const SENSITIVE_KEY_PATTERN =
-  /(?:^|[_-])(authorization|x-?session-?token|x-?studiopulse-?token|x-?admin-?token|x-?csrf-?token|password|passwd|passphrase|secret|token|apikey|api_?key|access_?token|refresh_?token|private_?key|cookie|set-?cookie|sessiontoken|session_?token|csrf|csrf_?token|csrf_?secret|verification_?token|verify_?token|reset_?token|recovery_?token|invite_?token|invitation_?token|raw_?token|token_?hash|password_?hash|scrypt_?hash|salt|hash|signature|signedurl|signed_?url|client_?secret|storagepath|localpath|filepath|database_?url|connection_?string|pg_?password|clickhouse_?password|credentials?|raw_?body|request_?body|req_?body)(?:$|[_-])|(?:password|passwd|passphrase|secret|csrf|cookie|tokenvalue|token_?hash|hashvalue|saltvalue)|(?:password|passwd|token|secret|hash|salt|csrf|cookie)$/i;
+  /(?:^|[_-])(otp|challenge|authorization|x-?session-?token|x-?studiopulse-?token|x-?admin-?token|x-?csrf-?token|password|passwd|passphrase|secret|token|apikey|api_?key|access_?token|refresh_?token|private_?key|cookie|set-?cookie|sessiontoken|session_?token|csrf|csrf_?token|csrf_?secret|verification_?token|verify_?token|reset_?token|recovery_?token|invite_?token|invitation_?token|raw_?token|token_?hash|password_?hash|scrypt_?hash|salt|hash|signature|signedurl|signed_?url|client_?secret|storagepath|localpath|filepath|database_?url|connection_?string|pg_?password|clickhouse_?password|credentials?|raw_?body|request_?body|req_?body)(?:$|[_-])|(?:password|passwd|passphrase|secret|csrf|cookie|tokenvalue|token_?hash|hashvalue|saltvalue)|(?:password|passwd|token|secret|hash|salt|csrf|cookie)$/i;
 
 const SENSITIVE_QUERY_PARAMS = new Set([
   'token',

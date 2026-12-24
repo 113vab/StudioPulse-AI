@@ -310,6 +310,7 @@ describe('Phase 8B — Stage 8B.3: Authentication HTTP API Implementation', () =
       DATABASE_URL: cluster.appUrl,
       PG_SSL: 'disable',
       NODE_ENV: 'test',
+      ALLOW_UNVERIFIED_PERSONAL_LOGIN: 'true', // exercise legacy unverified-user permissions
       CSRF_SECRET: 'phase8b3-test-csrf-signing-secret-at-least-32-chars',
       AUTH_RATE_LIMIT_PEPPER: 'phase8b3-test-rate-limit-pepper-at-least-32-chars',
       TRUST_PROXY: 'false'
@@ -512,7 +513,7 @@ describe('Phase 8B — Stage 8B.3: Authentication HTTP API Implementation', () =
       regDupRes.res
     );
     assert.equal(regDupRes.getStatus(), 202);
-    assert.deepEqual(regDupRes.getBody(), regAliceRes.getBody());
+    assert.deepEqual({ ...regDupRes.getBody(), challenge: null }, { ...regAliceRes.getBody(), challenge: null });
     assert.equal(regDupRes.getHeader('set-cookie'), undefined);
     assert.equal(getDevEmailOutbox().length, 1, 'Duplicate registration must not send duplicate email');
 
@@ -850,7 +851,7 @@ describe('Phase 8B — Stage 8B.3: Authentication HTTP API Implementation', () =
     );
     assert.equal(resetMissingRes.getStatus(), 202);
     assert.equal(resetAliceRes.getStatus(), 202);
-    assert.deepEqual(resetMissingRes.getBody(), resetAliceRes.getBody());
+    assert.deepEqual({ ...resetMissingRes.getBody(), challenge: null }, { ...resetAliceRes.getBody(), challenge: null });
 
     const resetOutbox = getDevEmailOutbox();
     assert.equal(resetOutbox.length, 1);
